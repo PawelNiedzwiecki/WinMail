@@ -17,7 +17,7 @@ Replace the centered, blocking Apple Mail-style compose dialog with Gmail's comp
 | Attachments | Paperclip, drag and drop, pasted files and images (inline up to 5 MB). Provider attachment limit and Gmail's blocked types checked before sending. |
 | Drafts | Auto-saved to the account's server Drafts folder (Gmail-like) and reopened from Drafts. A local recovery copy covers crashes and being offline. |
 | Undo send | Delay from `undoSendSec` (default 10 s), run by the main-process Outbox so it survives a quit or crash. |
-| Replies | Reply, Reply all and Forward open inline under the message; pop out to a docked card; quote folded behind `···`. |
+| Replies | Reply, Reply all and Forward open inline under the message; pop out to a docked card; quote folded behind `···`. Switching between them rebuilds the recipients but keeps the ones added by hand, and Bcc. |
 | Signatures | One per account (plain-text `Account.signature`), with `-- ` in new mail only, above the quote in replies, swapped on From change if unedited. |
 | Extras | Schedule send (Send ▾; asks the same questions as Send first, forgotten attachment and empty message, and Schedule Anyway keeps the chosen time), Templates (More ⋮), AI suggested reply (inline replies; needs a Claude key and its Content opt-in in Settings > Claude), emoji (Windows panel), spellcheck right-click menu. |
 

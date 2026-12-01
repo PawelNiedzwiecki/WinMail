@@ -10,7 +10,7 @@ import type {
 } from '@shared/types'
 import { api } from '../api'
 import { dismiss, toast } from '../toasts'
-import { parseList } from './addresses'
+import { parseList, switchedRecipients } from './addresses'
 import * as autosave from './autosave'
 import { blockingProblem, confirmations } from './checks'
 import { maxOpen } from './dockLayout'
@@ -492,13 +492,18 @@ async function attachOriginals(id: string, summary: MessageSummary): Promise<voi
   }
 }
 
-/** Reply-type menu: rebuilds recipients, subject and quote, and keeps what the user wrote. */
+/**
+ * Reply-type menu: rebuilds recipients, subject and quote, and keeps what the user wrote, including
+ * recipients added by hand (and Bcc, which no mode fills in).
+ */
 export function switchReplyMode(id: string, mode: ReplyMode): void {
   flush(id)
   const s = getSession(id)
   if (!s?.reply || s.reply.mode === mode) return
   const { summary, detail, allowRemote } = s.reply
   const parts = replyParts(mode, summary, detail, allowRemote)
+  const old = replyParts(s.reply.mode, summary, detail, allowRemote)
+  const { to, cc } = switchedRecipients(s, old, parts)
   const root = editorOf(id)?.root()
   let body = s.body
   if (root && !s.plain) {
@@ -508,9 +513,9 @@ export function switchReplyMode(id: string, mode: ReplyMode): void {
   }
   updateSession(id, {
     reply: { ...s.reply, mode },
-    to: mode === 'forward' ? [] : parts.to,
-    cc: mode === 'forward' ? [] : parts.cc,
-    showCc: parts.showCc,
+    to,
+    cc,
+    showCc: parts.showCc || cc.length > 0,
     subject: parts.subject,
     quote: parts.quote,
     inReplyTo: parts.inReplyTo,
