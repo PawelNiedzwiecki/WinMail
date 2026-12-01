@@ -55,6 +55,7 @@ import { optedIn } from '@shared/contentFeatures'
 import { categorize } from '@shared/categorize'
 import { advance, isHeld, isVip, vipAddresses, type HoldRule } from '@shared/delivery'
 import { groupIssues } from '@shared/newsletters'
+import { deletesForever } from '@shared/moves'
 import { api } from './api'
 import { Sidebar, inboxPath, type Selection } from './components/Sidebar'
 import { MessageList } from './components/MessageList'
@@ -295,7 +296,7 @@ type Dialog =
   | { kind: 'move'; items: MessageSummary[] }
   | { kind: 'labels'; items: MessageSummary[] }
   | { kind: 'snooze'; items: MessageSummary[] }
-  | { kind: 'delete'; items: MessageSummary[] }
+  | { kind: 'delete'; items: MessageSummary[]; forever: number }
   | { kind: 'source'; subject: string; source: string }
   | { kind: 'scheduled' }
   | { kind: 'waiting'; focusId?: string }
@@ -1318,6 +1319,10 @@ export default function App() {
 
   const folderName = (accountId: string, path: string) =>
     mailboxes[accountId]?.find((b) => b.path === path)?.name ?? path
+  /** The special use of the folder a message is in, if any. */
+  const folderUse = (m: MessageSummary) => mailboxes[m.accountId]?.find((b) => b.path === m.mailbox)?.specialUse ?? null
+  /** Delete on these messages removes them for good: they are already in the Bin. */
+  const inBin = (items: MessageSummary[]) => items.filter((m) => deletesForever(folderUse(m)))
 
   /** Moves messages to a special folder or any folder, with Undo. */
   const moveMessages = async (items: MessageSummary[], to: MoveTarget | { path: string }) => {
@@ -1340,7 +1345,15 @@ export default function App() {
     }
     const accountIds = new Set(items.map((m) => m.accountId))
     void loadMailboxes(accounts.filter((a) => accountIds.has(a.id)))
-    const what = typeof to === 'string' ? MOVED[to] : `moved to ${folderName(items[0]!.accountId, to.path)}`
+    const forever = to === 'trash' ? inBin(items).length : 0
+    const what =
+      forever && forever === items.length
+        ? 'deleted forever'
+        : forever
+          ? `deleted (${forever} forever)`
+          : typeof to === 'string'
+            ? MOVED[to]
+            : `moved to ${folderName(items[0]!.accountId, to.path)}`
     const undo = done.length
       ? async () => {
           lastUndo.current = null
@@ -1545,10 +1558,14 @@ export default function App() {
   /** Move to… lists one account's folders, so the selection must be in one account. */
   const oneAccount = (items: MessageSummary[]) => items.length > 0 && items.every((m) => m.accountId === items[0]!.accountId)
   const askMove = (items = targets()) => oneAccount(items) && setDialog({ kind: 'move', items })
-  /** Moves to the Bin, after a confirmation when Settings asks for one. */
+  /**
+   * Moves to the Bin, after a confirmation when Settings asks for one. Messages already in the Bin
+   * are deleted for good, so that always asks first, whatever the setting.
+   */
   const askTrash = (items = targets()) => {
     if (!items.length) return
-    if (settings.confirmDelete) setDialog({ kind: 'delete', items })
+    const forever = inBin(items).length
+    if (settings.confirmDelete || forever > 0) setDialog({ kind: 'delete', items, forever })
     else void moveMessages(items, 'trash')
   }
   const askSnooze =(items = targets()) => items.length && setDialog({ kind: 'snooze', items })
@@ -2298,6 +2315,7 @@ export default function App() {
           <ConfirmDeleteDialog
             key="delete"
             count={dialog.items.length}
+            forever={dialog.forever}
             onConfirm={() => void moveMessages(dialog.items, 'trash')}
             onClose={() => setDialog(null)}
           />

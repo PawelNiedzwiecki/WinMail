@@ -298,7 +298,7 @@ New methods added by roadmap items are listed in the changelog entry that introd
 - New settings rows go in `components/SettingsWindow.tsx` using `Group` / `Item` / `Switch` / `Segmented` from `components/settings/controls.tsx`; styles are in `settings.css`. The old `.settings*` rules in `styles.css` are no longer used.
 
 ### 2026-10-20 — Gmail features in the reading and list UI (all roadmap tiers done; real-account checks still to do)
-- **Undo for moves:** archive, delete, junk, Move to… and Move to Inbox show a toast with Undo (moves back using the `MoveResult` UIDs); `z` undoes the last one.
+- **Undo for moves:** archive, delete, junk, Move to… and Move to Inbox show a toast with Undo (moves back using the `MoveResult` UIDs); `z` undoes the last one. Delete on messages already in the Bin deletes them for good: Del, `#`, the action bar and the context menu always ask first ("Delete forever?", whatever Confirm before deleting says), and the toast reads "N deleted forever", with no Undo.
 - **Multi-select:** Ctrl-click, Shift-click, Shift+Up/Down, Ctrl+A; Esc clears. Toolbar, context menu and shortcuts act on every selected message; the reading pane shows "N Messages Selected".
 - **Server search:** after 400 ms the search box asks the server (Gmail operators on Google accounts) for the open mailbox, or every inbox in All Inboxes; the loaded list is filtered instantly first.
 - **Load on scroll:** older messages load when the list is scrolled near the end (the button stays as a fallback).

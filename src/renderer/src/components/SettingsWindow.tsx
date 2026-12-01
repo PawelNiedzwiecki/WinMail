@@ -252,7 +252,7 @@ function GeneralPage({ settings, onChange }: PageProps) {
             onChange={(inboxCategories) => onChange({ ...settings, inboxCategories })}
           />
         </Item>
-        <Item icon={Trash2} title="Confirm before deleting" description="Ask before moving messages to the Bin.">
+        <Item icon={Trash2} title="Confirm before deleting" description="Ask before moving messages to the Bin. Deleting from the Bin, which can’t be undone, always asks.">
           <Switch
             label="Confirm before deleting"
             checked={settings.confirmDelete}
