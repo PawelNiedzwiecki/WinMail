@@ -3167,3 +3167,43 @@ textarea {
   animation-duration: 0.9s !important;
   animation-iteration-count: infinite !important;
 }
+
+/* ---------- Link pill: where the hovered link goes ---------- */
+.link-pill {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  z-index: calc(var(--z-toast) + 1);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(640px, calc(100vw - 16px));
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: var(--toast-bg);
+  color: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.link-pill-url {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.link-pill-url b {
+  color: #fff;
+  font-weight: 600;
+}
+.link-pill-warn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #ffb340;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.link-pill.warn {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2), 0 0 0 1px #ff9f0a;
+}

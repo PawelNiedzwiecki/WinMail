@@ -846,6 +846,8 @@ export interface WinMailApi {
   onOpenMessage(cb: (e: OpenMessageEvent) => void): () => void
   /** Main window: a mailto: link was clicked in some window; open it as a new message. */
   onMailto(cb: (e: MailtoEvent) => void): () => void
+  /** The address of the link under the pointer in this window, '' when none (Chromium's `update-target-url`). */
+  onLinkHover(cb: (url: string) => void): () => void
 
   /** Shows a sample new-mail notification with the current settings. */
   testNotification(): Promise<void>

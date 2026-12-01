@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { trackLinks } from '../linkHover'
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'A') {
@@ -86,6 +87,7 @@ export function HtmlBody({ html, allowRemote, dark }: { html: string; allowRemot
     const frame = ref.current
     if (!frame) return
     let ro: ResizeObserver | null = null
+    let untrack: (() => void) | null = null
     const measure = () => {
       const d = frame.contentDocument
       if (!d?.documentElement) return
@@ -101,6 +103,9 @@ export function HtmlBody({ html, allowRemote, dark }: { html: string; allowRemot
       measure()
       const d = frame.contentDocument
       if (!d) return
+      // The link pill needs the text of a hovered link, which only this document has.
+      untrack?.()
+      untrack = trackLinks(d)
       ro = new ResizeObserver(measure)
       ro.observe(d.documentElement)
       d.querySelectorAll('img').forEach((i) => i.addEventListener('load', measure))
@@ -109,6 +114,7 @@ export function HtmlBody({ html, allowRemote, dark }: { html: string; allowRemot
     return () => {
       frame.removeEventListener('load', onLoad)
       ro?.disconnect()
+      untrack?.()
     }
   }, [doc])
 

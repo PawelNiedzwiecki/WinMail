@@ -12,6 +12,7 @@ export interface UrlParts {
 
 /** Very long addresses are cut in the middle of the path; the host always shows. */
 const MAX_AFTER = 160
+const MAX_USER = 40
 
 /** Splits a link address around its host. The host is shown as the URL parser reads it (an IDN as `xn--`). */
 export function splitUrl(url: string): UrlParts {
@@ -24,7 +25,9 @@ export function splitUrl(url: string): UrlParts {
   if (!/^https?:$/.test(parsed.protocol) || !parsed.hostname) {
     return { before: url, host: '', after: '' }
   }
-  const auth = parsed.username ? `${parsed.username}${parsed.password ? ':…' : ''}@` : ''
+  // A user name can be written to look like a host ("https://paypal.com@evil.example"): shown, but kept short.
+  const user = parsed.username.length > MAX_USER ? `${parsed.username.slice(0, MAX_USER - 1)}…` : parsed.username
+  const auth = user ? `${user}${parsed.password ? ':…' : ''}@` : ''
   const port = parsed.port ? `:${parsed.port}` : ''
   let after = `${port}${parsed.pathname === '/' ? '' : parsed.pathname}${parsed.search}${parsed.hash}`
   if (after.length > MAX_AFTER) after = `${after.slice(0, MAX_AFTER - 1)}…`

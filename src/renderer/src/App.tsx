@@ -87,6 +87,7 @@ import { SettingsWindow, type SettingsTab } from './components/SettingsWindow'
 import { Welcome } from './components/Welcome'
 import { ContextMenu, type MenuItem } from './components/ContextMenu'
 import { ToastStack } from './components/ToastStack'
+import { LinkPill } from './components/LinkPill'
 import { FolderPicker } from './components/FolderPicker'
 import { LabelPicker } from './components/LabelPicker'
 import { labelsFor } from './components/LabelChips'
@@ -2326,6 +2327,7 @@ export default function App() {
         )}
       </AnimatePresence>
       <ToastStack />
+      <LinkPill />
     </div>
   )
 

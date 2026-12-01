@@ -11,6 +11,7 @@ import { toast } from '../toasts'
 import type { MenuItem } from './ContextMenu'
 import { MessageView } from './MessageView'
 import { ToastStack } from './ToastStack'
+import { LinkPill } from './LinkPill'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -133,6 +134,7 @@ export default function MessageWindowApp() {
         onOpenInvite={openInvite}
       />
       <ToastStack />
+      <LinkPill />
     </div>
   )
 }

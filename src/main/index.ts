@@ -227,6 +227,10 @@ function wireWindow(win: BrowserWindow, overlayHeight?: number): void {
   win.webContents.on('did-finish-load', () => mayClose.delete(win))
 
   win.webContents.on('context-menu', (_e, p) => showContextMenu(win, p))
+  // Where a hovered link goes, for the pill at the bottom left; Chromium reports links in the message frame too.
+  win.webContents.on('update-target-url', (_e, url) => {
+    if (!win.isDestroyed()) win.webContents.send('app:link-hover', url)
+  })
 }
 
 function loadRenderer(win: BrowserWindow, hash?: string): void {

@@ -130,6 +130,7 @@ const api: WinMailApi = {
   onMailProgress: (cb) => on('mail:progress', cb),
   onOpenMessage: (cb) => on('mail:open', cb),
   onMailto: (cb) => on('app:mailto', cb),
+  onLinkHover: (cb) => on('app:link-hover', cb),
 
   testNotification: () => call('notify:test'),
   onNotificationAvatar: (draw) =>
