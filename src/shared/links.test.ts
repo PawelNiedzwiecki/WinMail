@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest'
+import { hostInText, linkMismatch, splitUrl } from './links'
+
+describe('splitting a link address around its host', () => {
+  it('splits a web address', () => {
+    expect(splitUrl('https://www.paypal.com/signin?x=1#top')).toEqual({
+      before: 'https://',
+      host: 'www.paypal.com',
+      after: '/signin?x=1#top'
+    })
+  })
+
+  it('shows the user name part, which can make an address look like another', () => {
+    expect(splitUrl('https://paypal.com@evil.example/')).toEqual({ before: 'https://paypal.com@', host: 'evil.example', after: '' })
+  })
+
+  it('shows an international host as the parser reads it', () => {
+    expect(splitUrl('https://pаypal.com/').host).toBe('xn--pypal-4ve.com')
+  })
+
+  it('keeps other links whole', () => {
+    expect(splitUrl('mailto:ann@example.com')).toEqual({ before: 'mailto:ann@example.com', host: '', after: '' })
+    expect(splitUrl('not a url')).toEqual({ before: 'not a url', host: '', after: '' })
+  })
+
+  it('shortens a long path', () => {
+    const parts = splitUrl(`https://example.com/${'a'.repeat(500)}`)
+    expect(parts.after.length).toBe(160)
+    expect(parts.after.endsWith('…')).toBe(true)
+  })
+})
+
+describe('link text that reads as an address', () => {
+  it('finds the host', () => {
+    expect(hostInText('paypal.com')).toBe('paypal.com')
+    expect(hostInText(' https://www.PayPal.com/login ')).toBe('www.paypal.com')
+    expect(hostInText('example.co.uk.')).toBe('example.co.uk')
+  })
+
+  it('ignores ordinary text and email addresses', () => {
+    expect(hostInText('Click here')).toBeNull()
+    expect(hostInText('Sign in to PayPal.com now')).toBeNull()
+    expect(hostInText('ann@example.com')).toBeNull()
+    expect(hostInText('v1.2')).toBeNull()
+  })
+})
+
+describe('link text naming another domain', () => {
+  it('warns when the text shows one domain and the link opens another', () => {
+    expect(linkMismatch('paypal.com', 'https://evil.example/login')).toEqual({ shown: 'paypal.com', real: 'evil.example' })
+    expect(linkMismatch('www.paypal.com', 'https://paypal.com.evil.example/')).toEqual({
+      shown: 'paypal.com',
+      real: 'paypal.com.evil.example'
+    })
+  })
+
+  it('catches a look-alike international domain', () => {
+    expect(linkMismatch('paypal.com', 'https://pаypal.com/')).toEqual({ shown: 'paypal.com', real: 'xn--pypal-4ve.com' })
+  })
+
+  it('does not warn for the same site or a subdomain of it', () => {
+    expect(linkMismatch('paypal.com', 'https://www.paypal.com/x')).toBeNull()
+    expect(linkMismatch('https://www.example.com', 'https://example.com/')).toBeNull()
+    expect(linkMismatch('example.com', 'https://news.example.com/a')).toBeNull()
+  })
+
+  it('does not warn for text that is not an address, or links that are not web links', () => {
+    expect(linkMismatch('Read more', 'https://evil.example/')).toBeNull()
+    expect(linkMismatch('paypal.com', 'mailto:ann@evil.example')).toBeNull()
+    expect(linkMismatch('paypal.com', 'not a url')).toBeNull()
+  })
+})

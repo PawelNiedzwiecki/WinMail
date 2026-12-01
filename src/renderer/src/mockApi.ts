@@ -1125,6 +1125,9 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
     onOpenMessage() {
       return () => {}
     },
+    onMailto() {
+      return () => {}
+    },
     async testNotification() {
       console.info('A sample notification shows here in WinMail.')
     },

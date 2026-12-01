@@ -1816,6 +1816,16 @@ export default function App() {
 
   useEffect(() => startComposeEvents(), [])
   useEffect(() => startPopoutEvents(), [])
+  // A mailto: link clicked in a message: a new message, From the account the message came to.
+  const mailtoFrom = useRef('')
+  mailtoFrom.current = selected?.accountId ?? defaultAccountId()
+  useEffect(
+    () =>
+      api.onMailto(({ accountId, body, ...fields }) =>
+        openInput({ ...fields, accountId: accountId ?? mailtoFrom.current, text: body }, false)
+      ),
+    []
+  )
   const recovered = useRef(false)
   useEffect(() => {
     if (!ready || recovered.current || !enabled.length) return

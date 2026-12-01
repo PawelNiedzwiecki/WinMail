@@ -476,6 +476,17 @@ export interface OpenMessageEvent {
   uid: number
 }
 
+/** A mailto: link clicked in a window, for the main window to open as a new message. */
+export interface MailtoEvent {
+  to: string
+  cc: string
+  bcc: string
+  subject: string
+  body: string
+  /** The account whose message held the link, when the main process knows it (a message window). */
+  accountId?: string
+}
+
 /** Claude tasks that send message content; each is a declared Content opt-in. */
 export type AiTask = ContentFeatureId
 
@@ -833,6 +844,8 @@ export interface WinMailApi {
   onMailChanged(cb: (e: MailChangedEvent) => void): () => void
   onMailProgress(cb: (e: MailProgressEvent) => void): () => void
   onOpenMessage(cb: (e: OpenMessageEvent) => void): () => void
+  /** Main window: a mailto: link was clicked in some window; open it as a new message. */
+  onMailto(cb: (e: MailtoEvent) => void): () => void
 
   /** Shows a sample new-mail notification with the current settings. */
   testNotification(): Promise<void>

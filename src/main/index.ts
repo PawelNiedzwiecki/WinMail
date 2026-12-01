@@ -26,7 +26,8 @@ import { Unsubscriber } from './unsubscribe'
 import { isHeld } from '../shared/delivery'
 import { cleanTemp } from './attachments'
 import { loadWindowState, trackWindowState } from './windowState'
-import type { MessageSummary, OpenMessageEvent, WaitingInfo, WaitingOpenEvent } from '../shared/types'
+import { readMailto } from '../shared/mailto'
+import type { MailtoEvent, MessageSummary, OpenMessageEvent, WaitingInfo, WaitingOpenEvent } from '../shared/types'
 // Copied next to the build output, so it is there in dev and in the installed app alike.
 import appIcon from '../../build/icon.ico?asset'
 
@@ -146,17 +147,47 @@ const webPreferences = () => ({
   nodeIntegration: false
 })
 
+/** Brings the main window forward, also from the tray or the background. */
+function showMain(): BrowserWindow | null {
+  const w = mainWindow()
+  if (!w) return null
+  if (w.isMinimized()) w.restore()
+  w.show()
+  w.focus()
+  return w
+}
+
+/**
+ * A mailto: link becomes a new message in the main window, From the account whose message held it: a message
+ * window knows its account; in the main window the renderer uses the message on show.
+ */
+function composeMailto(from: BrowserWindow, url: string): void {
+  const fields = readMailto(url)
+  const main = mainWindow()
+  if (!fields || !main) return
+  const accountId = readers.get(from.webContents.id)?.summary.accountId
+  const e: MailtoEvent = accountId ? { ...fields, accountId } : fields
+  if (from !== main) showMain()
+  main.webContents.send('app:mailto', e)
+}
+
+/** A link leaving the app: web pages open in the default browser, mailto: in WinMail's own Compose. */
+function openLink(win: BrowserWindow, url: string): void {
+  if (/^mailto:/i.test(url)) composeMailto(win, url)
+  else if (/^https?:/i.test(url)) void shell.openExternal(url)
+}
+
 /** What every window does alike: keep links out, save drafts before closing, recover from crashes. */
 function wireWindow(win: BrowserWindow, overlayHeight?: number): void {
-  // Links in emails open in the default browser, never inside the app.
+  // Links in emails never open inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^(https?|mailto):/i.test(url)) shell.openExternal(url)
+    openLink(win, url)
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e, url) => {
     if (url !== win.webContents.getURL()) {
       e.preventDefault()
-      if (/^(https?|mailto):/i.test(url)) shell.openExternal(url)
+      openLink(win, url)
     }
   })
 
