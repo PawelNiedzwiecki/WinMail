@@ -75,3 +75,25 @@ export function chipsFromAddresses(list: Address[]): Chip[] {
 
 /** Label for a chip or summary: the name, or the address when there is none. */
 export const chipLabel = (c: Chip) => c.name || c.email
+
+const sameEmail = (a: Chip, b: Chip) => a.email.toLowerCase() === b.email.toLowerCase()
+
+type Recipients = { to: Chip[]; cc: Chip[] }
+
+/**
+ * Recipients for a reply switched to another mode (Reply, Reply all, Forward): the new mode's
+ * list, plus the chips the user added by hand, i.e. those not in the old mode's computed list.
+ * Each added chip stays in its field unless the new list already has it; Cc never repeats To.
+ */
+export function switchedRecipients(current: Recipients, oldComputed: Recipients, next: Recipients): Recipients {
+  const computed = [...oldComputed.to, ...oldComputed.cc]
+  const added = (chips: Chip[]) => chips.filter((c) => !computed.some((x) => sameEmail(x, c)))
+  const merge = (base: Chip[], extra: Chip[], skip: Chip[]) => {
+    const out = [...base]
+    for (const c of extra) if (!out.some((x) => sameEmail(x, c)) && !skip.some((x) => sameEmail(x, c))) out.push(c)
+    return out
+  }
+  const to = merge(next.to, added(current.to), next.cc)
+  const cc = merge(next.cc, added(current.cc), to).filter((c) => !to.some((x) => sameEmail(x, c)))
+  return { to, cc }
+}

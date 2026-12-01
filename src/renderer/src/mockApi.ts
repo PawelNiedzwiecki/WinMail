@@ -795,9 +795,15 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
         boxes[id]?.find((b) => b.specialUse === target) ??
         (target === 'archive' ? boxes[id]?.find((b) => b.specialUse === 'all') : undefined)
       if (!dest) throw new Error(`This account has no ${target} mailbox.`)
+      // Like MailService.move: Delete in the Bin deletes for good; any other move to where it is does nothing.
+      if (dest.path === mailbox) {
+        if (target === 'trash') messages = messages.filter((m) => !(m.accountId === id && m.mailbox === mailbox && uids.includes(m.uid)))
+        return null
+      }
       return api.moveTo(id, mailbox, uids, dest.path)
     },
     async moveTo(id, mailbox, uids, dest) {
+      if (dest === mailbox) return null
       const moved = uids.map((u) => {
         const m = find(id, mailbox, u)
         m.mailbox = dest

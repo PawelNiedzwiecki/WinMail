@@ -16,6 +16,7 @@ import {
   Reply,
   ReplyAll,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Tag,
   Trash2,
@@ -55,6 +56,7 @@ import { optedIn } from '@shared/contentFeatures'
 import { categorize } from '@shared/categorize'
 import { advance, isHeld, isVip, vipAddresses, type HoldRule } from '@shared/delivery'
 import { groupIssues } from '@shared/newsletters'
+import { alreadyThere, deletesForever } from '@shared/moves'
 import { api } from './api'
 import { Sidebar, inboxPath, type Selection } from './components/Sidebar'
 import { MessageList } from './components/MessageList'
@@ -295,7 +297,7 @@ type Dialog =
   | { kind: 'move'; items: MessageSummary[] }
   | { kind: 'labels'; items: MessageSummary[] }
   | { kind: 'snooze'; items: MessageSummary[] }
-  | { kind: 'delete'; items: MessageSummary[] }
+  | { kind: 'delete'; items: MessageSummary[]; forever: number }
   | { kind: 'source'; subject: string; source: string }
   | { kind: 'scheduled' }
   | { kind: 'waiting'; focusId?: string }
@@ -1318,9 +1320,19 @@ export default function App() {
 
   const folderName = (accountId: string, path: string) =>
     mailboxes[accountId]?.find((b) => b.path === path)?.name ?? path
+  /** The special use of the folder a message is in, if any. */
+  const folderUse = (m: MessageSummary) => mailboxes[m.accountId]?.find((b) => b.path === m.mailbox)?.specialUse ?? null
+  /** Delete on these messages removes them for good: they are already in the Bin. */
+  const inBin = (items: MessageSummary[]) => items.filter((m) => deletesForever(folderUse(m)))
 
-  /** Moves messages to a special folder or any folder, with Undo. */
-  const moveMessages = async (items: MessageSummary[], to: MoveTarget | { path: string }) => {
+  const hasArchive = (accountId: string) => !!mailboxes[accountId]?.some((b) => b.specialUse === 'archive')
+  /** The move would leave the message where it is (Archive in Archive, Junk in Junk…). */
+  const stays = (m: MessageSummary, to: MoveTarget | { path: string }) =>
+    typeof to === 'string' ? alreadyThere(to, folderUse(m), hasArchive(m.accountId)) : m.mailbox === to.path
+
+  /** Moves messages to a special folder or any folder, with Undo. Messages already there are left alone. */
+  const moveMessages = async (all: MessageSummary[], to: MoveTarget | { path: string }) => {
+    const items = all.filter((m) => !stays(m, to))
     if (!items.length) return
     takeOut(items)
     const done: { accountId: string; from: string; res: MoveResult }[] = []
@@ -1330,7 +1342,9 @@ export default function App() {
           typeof to === 'string'
             ? await api.move(g.accountId, g.mailbox, g.uids, to, g.uidValidity)
             : await api.moveTo(g.accountId, g.mailbox, g.uids, to.path, g.uidValidity)
-        if (res && res.uids.length) done.push({ accountId: g.accountId, from: g.mailbox, res })
+        // Messages deleted from the Bin are gone for good, so they never get an Undo.
+        const gone = to === 'trash' && deletesForever(mailboxes[g.accountId]?.find((b) => b.path === g.mailbox)?.specialUse)
+        if (res && res.uids.length && !gone) done.push({ accountId: g.accountId, from: g.mailbox, res })
       }
     } catch (e) {
       showError(e)
@@ -1340,7 +1354,15 @@ export default function App() {
     }
     const accountIds = new Set(items.map((m) => m.accountId))
     void loadMailboxes(accounts.filter((a) => accountIds.has(a.id)))
-    const what = typeof to === 'string' ? MOVED[to] : `moved to ${folderName(items[0]!.accountId, to.path)}`
+    const forever = to === 'trash' ? inBin(items).length : 0
+    const what =
+      forever && forever === items.length
+        ? 'deleted forever'
+        : forever
+          ? `deleted (${forever} forever)`
+          : typeof to === 'string'
+            ? MOVED[to]
+            : `moved to ${folderName(items[0]!.accountId, to.path)}`
     const undo = done.length
       ? async () => {
           lastUndo.current = null
@@ -1545,10 +1567,14 @@ export default function App() {
   /** Move to… lists one account's folders, so the selection must be in one account. */
   const oneAccount = (items: MessageSummary[]) => items.length > 0 && items.every((m) => m.accountId === items[0]!.accountId)
   const askMove = (items = targets()) => oneAccount(items) && setDialog({ kind: 'move', items })
-  /** Moves to the Bin, after a confirmation when Settings asks for one. */
+  /**
+   * Moves to the Bin, after a confirmation when Settings asks for one. Messages already in the Bin
+   * are deleted for good, so that always asks first, whatever the setting.
+   */
   const askTrash = (items = targets()) => {
     if (!items.length) return
-    if (settings.confirmDelete) setDialog({ kind: 'delete', items })
+    const forever = inBin(items).length
+    if (settings.confirmDelete || forever > 0) setDialog({ kind: 'delete', items, forever })
     else void moveMessages(items, 'trash')
   }
   const askSnooze =(items = targets()) => items.length && setDialog({ kind: 'snooze', items })
@@ -1718,6 +1744,8 @@ export default function App() {
     const items = checked.has(m.key) ? targets() : withThread([m])
     const n = items.length
     const inInbox = items.every((x) => x.mailbox === inboxPath(mailboxes[x.accountId]))
+    const inJunk = items.every((x) => folderUse(x) === 'junk')
+    const archived = items.every((x) => stays(x, 'archive'))
     const allSeen = items.every((x) => x.seen)
     const anyFlagged = items.some((x) => x.flagged)
     const single = n === 1 || !checked.has(m.key)
@@ -1743,8 +1771,12 @@ export default function App() {
       'separator',
       ...(inInbox
         ? []
-        : [{ label: 'Move to Inbox', icon: <Inbox size={14} />, onSelect: () => moveMessages(items, 'inbox') }]),
-      { label: 'Archive', icon: <Archive size={14} />, onSelect: () => moveMessages(items, 'archive') },
+        : [
+            inJunk
+              ? { label: 'Not Junk', icon: <ShieldCheck size={14} />, onSelect: () => moveMessages(items, 'inbox') }
+              : { label: 'Move to Inbox', icon: <Inbox size={14} />, onSelect: () => moveMessages(items, 'inbox') }
+          ]),
+      ...(archived ? [] : [{ label: 'Archive', icon: <Archive size={14} />, onSelect: () => moveMessages(items, 'archive') }]),
       {
         label: 'Move to…',
         icon: <FolderInput size={14} />,
@@ -1763,7 +1795,7 @@ export default function App() {
           ]
         : []),
       { label: 'Snooze…', icon: <AlarmClock size={14} />, onSelect: () => askSnooze(items) },
-      { label: 'Move to Junk', icon: <ShieldAlert size={14} />, onSelect: () => moveMessages(items, 'junk') },
+      ...(inJunk ? [] : [{ label: 'Move to Junk', icon: <ShieldAlert size={14} />, onSelect: () => moveMessages(items, 'junk') }]),
       { label: 'Delete', icon: <Trash2 size={14} />, shortcut: 'Del', danger: true, onSelect: () => askTrash(items) },
       ...(single && vipItem(m).length + newsletterItems(m).length
         ? (['separator', ...vipItem(m), ...newsletterItems(m)] as MenuItem[])
@@ -1973,6 +2005,10 @@ export default function App() {
       : undefined
 
   const box = src(selection)
+  // The action bar fits the folder its messages are in: Move to Inbox in Archive, Not Junk in Junk.
+  const barTargets = targets()
+  const barUses = new Set(barTargets.map(folderUse))
+  const barFolder = barTargets.length ? (barUses.size === 1 ? [...barUses][0]! : null) : (box?.specialUse ?? null)
   const inboxView = selection.kind === 'all-inboxes' || (selection.kind === 'mailbox' && box?.specialUse === 'inbox')
   const showCategories = settings.inboxCategories && inboxView
   // The chosen tab widens to show its name; the tinted pill slides over from the previous one.
@@ -2154,6 +2190,9 @@ export default function App() {
               count={multi ? checked.size : 0}
               selectionRead={targets().every((m) => m.seen)}
               canMove={oneAccount(targets())}
+              folder={barFolder}
+              canArchive={!barTargets.length || !barTargets.every((m) => stays(m, 'archive'))}
+              onInbox={() => moveMessages(targets(), 'inbox')}
               onArchive={() => moveMessages(targets(), 'archive')}
               onTrash={() => askTrash()}
               onJunk={() => moveMessages(targets(), 'junk')}
@@ -2298,6 +2337,7 @@ export default function App() {
           <ConfirmDeleteDialog
             key="delete"
             count={dialog.items.length}
+            forever={dialog.forever}
             onConfirm={() => void moveMessages(dialog.items, 'trash')}
             onClose={() => setDialog(null)}
           />

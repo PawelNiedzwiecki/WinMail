@@ -20,9 +20,19 @@ interface Props {
  * is copied into the session only when something needs it (saving, sending, moving the card),
  * and again if the editor unmounts.
  */
+/** Focuses the editor and selects `r` in it. */
+function place(el: HTMLElement, r: Range): void {
+  el.focus()
+  const sel = window.getSelection()
+  sel?.removeAllRanges()
+  sel?.addRange(r)
+}
+
 export function RichEditor({ id, body, plain, revision, onLink }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const plainPaste = useRef(false)
+  /** Where the caret last was inside the editor, kept while a menu or dialog has the focus. */
+  const caret = useRef<Range | null>(null)
   const draggingHere = useRef(false)
 
   const read = () => {
@@ -52,13 +62,25 @@ export function RichEditor({ id, body, plain, revision, onLink }: Props) {
       focus(where) {
         const el = ref.current
         if (!el) return
-        el.focus()
         const r = document.createRange()
         r.selectNodeContents(el)
         r.collapse(where === 'start')
-        const sel = window.getSelection()
-        sel?.removeAllRanges()
-        sel?.addRange(r)
+        place(el, r)
+      },
+      focusCaret() {
+        const el = ref.current
+        const r = caret.current
+        if (!el || !r || !el.contains(r.startContainer) || !el.contains(r.endContainer)) return false
+        place(el, r.cloneRange())
+        return true
+      },
+      focusBefore(child) {
+        const el = ref.current
+        if (!el || !el.contains(child)) return
+        const r = document.createRange()
+        r.setStartBefore(child)
+        r.collapse(true)
+        place(el, r)
       },
       root: () => ref.current
     }
@@ -69,6 +91,21 @@ export function RichEditor({ id, body, plain, revision, onLink }: Props) {
       off()
     }
   }, [id])
+
+  // Remember the caret while it is in this editor, so a menu (Templates) can put it back.
+  useEffect(() => {
+    const onSelection = () => {
+      const el = ref.current
+      const sel = window.getSelection()
+      if (!el || !sel?.rangeCount || !sel.anchorNode || !el.contains(sel.anchorNode)) return
+      caret.current = sel.getRangeAt(0).cloneRange()
+    }
+    document.addEventListener('selectionchange', onSelection)
+    return () => document.removeEventListener('selectionchange', onSelection)
+  }, [])
+  useLayoutEffect(() => {
+    caret.current = null
+  }, [revision, plain])
 
   // Right-click and drag handlers see only the editor's own drags.
   useEffect(() => {

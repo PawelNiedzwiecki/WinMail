@@ -2,19 +2,42 @@ import { Dialog } from './Dialog'
 
 interface Props {
   count: number
+  /** How many of the messages are already in the Bin, so Delete removes them for good. */
+  forever?: number
   onConfirm: () => void
   onClose: () => void
 }
 
-/** Asks before moving messages to the Bin, when Settings > Confirm before deleting is on. */
+/**
+ * Asks before moving messages to the Bin, when Settings > Confirm before deleting is on, and always
+ * before deleting messages that are already in the Bin (that cannot be undone).
+ */
 export function ConfirmDeleteDialog(p: Props) {
   const confirm = () => {
     p.onClose()
     p.onConfirm()
   }
+  const forever = p.forever ?? 0
+  const all = forever > 0 && forever === p.count
+  const title = all
+    ? p.count === 1
+      ? 'Delete forever?'
+      : `Delete ${p.count} messages forever?`
+    : p.count === 1
+      ? 'Delete this message?'
+      : `Delete ${p.count} messages?`
+  const body = all
+    ? p.count === 1
+      ? 'It is already in the Bin, so it will be deleted for good. This can’t be undone.'
+      : 'They are already in the Bin, so they will be deleted for good. This can’t be undone.'
+    : forever > 0
+      ? `${forever} of them ${forever === 1 ? 'is' : 'are'} already in the Bin and will be deleted for good; the rest will be moved to the Bin. This can’t be undone.`
+      : p.count === 1
+        ? 'It will be moved to the Bin.'
+        : 'They will be moved to the Bin.'
   return (
     <Dialog
-      title={p.count === 1 ? 'Delete this message?' : `Delete ${p.count} messages?`}
+      title={title}
       onClose={p.onClose}
       className="dialog-confirm"
       icon={
@@ -31,12 +54,12 @@ export function ConfirmDeleteDialog(p: Props) {
             Cancel
           </button>
           <button className="btn btn-danger" autoFocus onClick={confirm}>
-            Delete
+            {forever > 0 ? 'Delete forever' : 'Delete'}
           </button>
         </>
       }
     >
-      <p>{p.count === 1 ? 'It will be moved to the Bin.' : 'They will be moved to the Bin.'}</p>
+      <p>{body}</p>
     </Dialog>
   )
 }

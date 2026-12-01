@@ -10,7 +10,7 @@ import type {
 } from '@shared/types'
 import { api } from '../api'
 import { dismiss, toast } from '../toasts'
-import { parseList } from './addresses'
+import { parseList, switchedRecipients } from './addresses'
 import * as autosave from './autosave'
 import { blockingProblem, confirmations } from './checks'
 import { maxOpen } from './dockLayout'
@@ -286,6 +286,10 @@ function swapSignature(s: ComposeSession, accountId: string): ComposeSession['si
   return html ? { accountId, html } : null
 }
 
+/** The signature, a forwarded message or an unfolded quote: what comes after the user's own text. */
+const isBelowOwnText = (el: Element) =>
+  el.classList.contains('winmail-signature') || el.classList.contains('gmail_quote') || isForwardBlock(el)
+
 /** Footer pen: puts the signature in, or takes it out. */
 export function toggleSignature(id: string): void {
   const s = getSession(id)
@@ -492,13 +496,18 @@ async function attachOriginals(id: string, summary: MessageSummary): Promise<voi
   }
 }
 
-/** Reply-type menu: rebuilds recipients, subject and quote, and keeps what the user wrote. */
+/**
+ * Reply-type menu: rebuilds recipients, subject and quote, and keeps what the user wrote, including
+ * recipients added by hand (and Bcc, which no mode fills in).
+ */
 export function switchReplyMode(id: string, mode: ReplyMode): void {
   flush(id)
   const s = getSession(id)
   if (!s?.reply || s.reply.mode === mode) return
   const { summary, detail, allowRemote } = s.reply
   const parts = replyParts(mode, summary, detail, allowRemote)
+  const old = replyParts(s.reply.mode, summary, detail, allowRemote)
+  const { to, cc } = switchedRecipients(s, old, parts)
   const root = editorOf(id)?.root()
   let body = s.body
   if (root && !s.plain) {
@@ -508,9 +517,9 @@ export function switchReplyMode(id: string, mode: ReplyMode): void {
   }
   updateSession(id, {
     reply: { ...s.reply, mode },
-    to: mode === 'forward' ? [] : parts.to,
-    cc: mode === 'forward' ? [] : parts.cc,
-    showCc: parts.showCc,
+    to,
+    cc,
+    showCc: parts.showCc || cc.length > 0,
     subject: parts.subject,
     quote: parts.quote,
     inReplyTo: parts.inReplyTo,
@@ -795,8 +804,11 @@ export function startComposeEvents(): () => void {
   return off
 }
 
-/** Send ▾ > Schedule send: the outbox holds it, and the draft leaves Drafts meanwhile. */
-export async function schedule(id: string, at: Date): Promise<void> {
+/**
+ * Send ▾ > Schedule send: the outbox holds it, and the draft leaves Drafts meanwhile. Asks the same
+ * questions as Send first (forgotten attachment, empty message); `skip` lists the ones answered.
+ */
+export async function schedule(id: string, at: Date, skip: Confirm['kind'][] = []): Promise<void> {
   if (at.getTime() <= Date.now()) {
     updateSession(id, { banner: { tone: 'error', text: 'Pick a time in the future.' } })
     return
@@ -808,6 +820,11 @@ export async function schedule(id: string, at: Date): Promise<void> {
   const problem = account ? blockingProblem(s, account) : 'Choose an account to send from.'
   if (problem) {
     updateSession(id, { banner: { tone: 'error', text: problem } })
+    return
+  }
+  const ask = confirmations(s, ownText(id), at).find((c) => !skip.includes(c.kind))
+  if (ask) {
+    updateSession(id, { banner: undefined, confirm: ask })
     return
   }
   autosave.cancel(id)
@@ -855,16 +872,27 @@ export function answerConfirm(id: string, choice: 'ok' | 'alt' | 'cancel'): void
   if (!c || choice === 'cancel') return
   if (choice === 'alt' && c.alt?.kind === 'attach') return void pickAttachments(id)
   if (c.kind === 'close-unsaved') return void close(id, true)
-  void send(id, [...(c.kind === 'send-no-attachment' ? ['send-empty' as const] : []), c.kind])
+  const skip = [...(c.kind === 'send-no-attachment' ? ['send-empty' as const] : []), c.kind]
+  if (c.scheduleAt) return void schedule(id, new Date(c.scheduleAt), skip)
+  void send(id, skip)
 }
 
 // ---------- Templates and AI ----------
 
-/** Inserts a saved template at the cursor. */
+/**
+ * Inserts a saved template at the cursor. With no caret yet, it goes above the signature, the
+ * forwarded message or an unfolded quote, whichever comes first, as the user's own text would.
+ */
 export function insertTemplate(id: string, text: string): void {
   const s = getSession(id)
-  if (!s) return
-  editorOf(id)?.focus('end')
+  const editor = editorOf(id)
+  if (!s || !editor) return
+  if (!editor.focusCaret()) {
+    const root = editor.root()
+    const anchor = s.plain || !root ? undefined : Array.from(root.children).find(isBelowOwnText)
+    if (anchor) editor.focusBefore(anchor)
+    else editor.focus('end')
+  }
   if (s.plain) insertText(text)
   else insertHtml(textToHtml(text))
   autosave.touch(id)
