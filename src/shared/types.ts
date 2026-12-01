@@ -598,6 +598,10 @@ export interface Settings {
   magazineWeekday: number
   /** Senders that are always or never Newsletters, newest first. */
   newsletterRules: NewsletterRuleEntry[]
+  /** Windows: closing the main window hides it to the tray; notifications and timers keep running. */
+  keepRunning: boolean
+  /** Windows, installed app: start at sign-in, in the tray (needs `keepRunning`; otherwise the window shows). */
+  startWithWindows: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -633,7 +637,9 @@ export const DEFAULT_SETTINGS: Settings = {
   newsletters: false,
   magazinePeriod: 'day',
   magazineWeekday: 1,
-  newsletterRules: []
+  newsletterRules: [],
+  keepRunning: true,
+  startWithWindows: false
 }
 
 export interface TestResult {
@@ -848,6 +854,8 @@ export interface WinMailApi {
   onMailto(cb: (e: MailtoEvent) => void): () => void
   /** The address of the link under the pointer in this window, '' when none (Chromium's `update-target-url`). */
   onLinkHover(cb: (url: string) => void): () => void
+  /** Main window: Check for New Mail was picked in the tray icon's menu. */
+  onCheckMail(cb: () => void): () => void
 
   /** Shows a sample new-mail notification with the current settings. */
   testNotification(): Promise<void>

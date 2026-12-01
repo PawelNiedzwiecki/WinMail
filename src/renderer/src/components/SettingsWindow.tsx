@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   AtSign,
   Bell,
   ChevronLeft,
@@ -16,6 +17,7 @@ import {
   Palette,
   PenLine,
   Plus,
+  Power,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -232,6 +234,38 @@ function GeneralPage({ settings, onChange }: PageProps) {
           />
         </Item>
       </Group>
+
+      {/* The tray and sign-in start are Windows features; mock mode shows them for checking the page. */}
+      {(api.platform === 'win32' || api.platform === 'browser') && (
+        <Group title="Running in the background">
+          <Item
+            icon={AppWindow}
+            title="Keep WinMail running when the window is closed"
+            description="WinMail stays in the notification area, so new mail, Waiting for nudges, scheduled sends and Deliveries carry on. Quit from its icon's menu."
+          >
+            <Switch
+              label="Keep WinMail running when the window is closed"
+              checked={settings.keepRunning}
+              onChange={(keepRunning) => onChange({ ...settings, keepRunning })}
+            />
+          </Item>
+          <Item
+            icon={Power}
+            title="Start with Windows"
+            description={
+              settings.keepRunning
+                ? 'Starts minimised to the notification area when you sign in.'
+                : 'Opens WinMail when you sign in.'
+            }
+          >
+            <Switch
+              label="Start WinMail with Windows"
+              checked={settings.startWithWindows}
+              onChange={(startWithWindows) => onChange({ ...settings, startWithWindows })}
+            />
+          </Item>
+        </Group>
+      )}
 
       <Group title="Inbox">
         <Item icon={MessagesSquare} title="Group by conversation" description="Show replies together under one entry.">

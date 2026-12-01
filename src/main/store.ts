@@ -83,6 +83,8 @@ interface StoreFile {
   newsletters: NewsletterStore
   /** Unsubscribe audit: mailing lists WinMail unsubscribed from (list key -> ISO time), the newest 500. */
   unsubscribed: Record<string, string>
+  /** The tray has said once that closing the window keeps WinMail running. */
+  trayHinted?: boolean
 }
 
 /** Where Newsletter magazine has looked in an account's Inbox. */
@@ -168,7 +170,9 @@ function withDefaults(s: Partial<Settings> | undefined): Settings {
     newsletters: s?.newsletters === true,
     magazinePeriod: s?.magazinePeriod === 'week' ? 'week' : 'day',
     magazineWeekday: typeof s?.magazineWeekday === 'number' && Number.isInteger(s.magazineWeekday) && s.magazineWeekday >= 0 && s.magazineWeekday <= 6 ? s.magazineWeekday : 1,
-    newsletterRules: normaliseRules(s?.newsletterRules)
+    newsletterRules: normaliseRules(s?.newsletterRules),
+    keepRunning: s?.keepRunning !== false,
+    startWithWindows: s?.startWithWindows === true
   }
 }
 
@@ -220,7 +224,8 @@ export class Store {
         Object.entries(raw.unsubscribed && typeof raw.unsubscribed === 'object' ? raw.unsubscribed : {}).filter(
           (e): e is [string, string] => typeof e[1] === 'string'
         )
-      )
+      ),
+      trayHinted: raw.trayHinted === true
     }
   }
 
@@ -285,6 +290,14 @@ export class Store {
       .filter((r) => r.items.length || r.more)
     delete this.data.newsletters.marks[id]
     this.save()
+  }
+
+  /** True the first time only: the tray's "still running" hint is shown once per PC. */
+  takeTrayHint(): boolean {
+    if (this.data.trayHinted) return false
+    this.data.trayHinted = true
+    this.save()
+    return true
   }
 
   getSettings(): Settings {

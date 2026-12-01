@@ -88,6 +88,9 @@ For a dev build, copy `.env.example` to `.env.local`, fill in the client ID and 
 - Gmail inbox tabs (Primary, Social, Promotions, Updates, Forums) on Google accounts
 - One-click unsubscribe banner for mailing lists; Print and Show Original from the message's ··· menu; Mark All as Read on a folder's right-click menu
 - Windows notifications for new mail while WinMail is in the background; click one to open the message
+- Closing the window keeps WinMail running in the notification area (Open, Check for New Mail, Quit), with an optional start at Windows sign-in; both in Settings > General
+- `mailto:` links in messages open a new message in WinMail, from the account the message came to
+- Hovering a link shows where it really goes, domain in bold, with a warning when the link text names a different domain
 - Scheduled list in the sidebar to edit or cancel scheduled mail
 - Waiting for: the hourglass in Compose's footer marks a message you expect an answer to. It turns on by itself when you ask people a question (not lists or no-reply addresses), and you can turn it off or pick 1 day to 2 weeks. If nobody replies in time (3 days by default), the message comes back as a nudge: a notification, and a count on **Waiting for** in the sidebar, whose list offers Follow Up, Wait Longer and Done. Out-of-office answers and bounces don't count as replies. All local: nothing moves on the server and nothing goes to Claude
 - Batched delivery (Settings > Delivery, off by default): new Inbox mail waits and arrives together at set times (09:00, 13:00 and 17:00 to start with), with one notification. Mail from VIPs comes through at once; add them in Settings or from a message's menu. Above the Inbox, "Next delivery at 13:00" and **Deliver Now**. Held mail is hidden in WinMail only, so nothing changes on the server and search still finds it

@@ -1052,6 +1052,9 @@ export default function App() {
     return () => window.clearInterval(t)
   }, [settings.checkIntervalMin, enabled.length, refresh])
 
+  // Check for New Mail in the tray icon's menu
+  useEffect(() => api.onCheckMail(() => void refresh()), [refresh])
+
   // Push from IMAP IDLE (new mail arrived)
   useEffect(() => {
     let timer: number | undefined
