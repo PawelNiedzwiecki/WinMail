@@ -48,6 +48,8 @@ export interface Confirm {
   kind: 'send-empty' | 'send-no-attachment' | 'close-unsaved'
   /** Second button next to Cancel, e.g. "Attach files…". */
   alt?: { label: string; kind: 'attach' }
+  /** Set when Schedule send asked: OK schedules for this time (ISO) instead of sending now. */
+  scheduleAt?: string
 }
 
 export interface ComposeSession {

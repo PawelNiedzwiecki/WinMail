@@ -38,18 +38,29 @@ export function blockingProblem(s: ComposeSession, account: Account): string | n
 const MENTIONS_ATTACHMENT =
   /(^|[^\p{L}])(attach(ed|ment|ments|ing)?|enclosed|za[łl][aą]cz\p{L}*|anbei|anhang|pi[eè]ces? jointes?|ci-joint|adjunt[oa]s?)(?=$|[^\p{L}])/iu
 
-/** Questions asked before sending, in the order Gmail asks them; Send anyway skips one. */
-export function confirmations(s: ComposeSession, ownText: string): Confirm[] {
+/**
+ * Questions asked before sending, in the order Gmail asks them; Send anyway skips one. With
+ * `scheduleAt` (Schedule send), OK reads Schedule Anyway and carries the time, so it goes on scheduling.
+ */
+export function confirmations(s: ComposeSession, ownText: string, scheduleAt?: Date): Confirm[] {
   const out: Confirm[] = []
+  const ok = scheduleAt ? 'Schedule Anyway' : 'Send Anyway'
+  const when = scheduleAt ? { scheduleAt: scheduleAt.toISOString() } : {}
   if (!s.subject.trim() && !ownText.trim()) {
-    out.push({ kind: 'send-empty', text: 'Send this message without a subject or text?', ok: 'Send Anyway' })
+    out.push({
+      kind: 'send-empty',
+      text: `${scheduleAt ? 'Schedule' : 'Send'} this message without a subject or text?`,
+      ok,
+      ...when
+    })
   }
   if (!s.attachments.length && MENTIONS_ATTACHMENT.test(ownText)) {
     out.push({
       kind: 'send-no-attachment',
       text: 'You mentioned an attachment, but nothing is attached.',
-      ok: 'Send Anyway',
-      alt: { label: 'Attach Files…', kind: 'attach' }
+      ok,
+      alt: { label: 'Attach Files…', kind: 'attach' },
+      ...when
     })
   }
   return out

@@ -795,8 +795,11 @@ export function startComposeEvents(): () => void {
   return off
 }
 
-/** Send ▾ > Schedule send: the outbox holds it, and the draft leaves Drafts meanwhile. */
-export async function schedule(id: string, at: Date): Promise<void> {
+/**
+ * Send ▾ > Schedule send: the outbox holds it, and the draft leaves Drafts meanwhile. Asks the same
+ * questions as Send first (forgotten attachment, empty message); `skip` lists the ones answered.
+ */
+export async function schedule(id: string, at: Date, skip: Confirm['kind'][] = []): Promise<void> {
   if (at.getTime() <= Date.now()) {
     updateSession(id, { banner: { tone: 'error', text: 'Pick a time in the future.' } })
     return
@@ -808,6 +811,11 @@ export async function schedule(id: string, at: Date): Promise<void> {
   const problem = account ? blockingProblem(s, account) : 'Choose an account to send from.'
   if (problem) {
     updateSession(id, { banner: { tone: 'error', text: problem } })
+    return
+  }
+  const ask = confirmations(s, ownText(id), at).find((c) => !skip.includes(c.kind))
+  if (ask) {
+    updateSession(id, { banner: undefined, confirm: ask })
     return
   }
   autosave.cancel(id)
@@ -855,7 +863,9 @@ export function answerConfirm(id: string, choice: 'ok' | 'alt' | 'cancel'): void
   if (!c || choice === 'cancel') return
   if (choice === 'alt' && c.alt?.kind === 'attach') return void pickAttachments(id)
   if (c.kind === 'close-unsaved') return void close(id, true)
-  void send(id, [...(c.kind === 'send-no-attachment' ? ['send-empty' as const] : []), c.kind])
+  const skip = [...(c.kind === 'send-no-attachment' ? ['send-empty' as const] : []), c.kind]
+  if (c.scheduleAt) return void schedule(id, new Date(c.scheduleAt), skip)
+  void send(id, skip)
 }
 
 // ---------- Templates and AI ----------
