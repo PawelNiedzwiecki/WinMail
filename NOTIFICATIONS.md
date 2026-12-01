@@ -19,6 +19,9 @@ Redesign of WinMail's new-mail notifications and a Notifications page in Setting
 - Inline reply goes through the outbox (`Outbox.queue`), so it honours Undo send, records contacts, and a
   failed send reopens in Compose with an error banner (existing `collectFailed`). Plain text: reply,
   signature, then `On <date>, <sender> wrote:` and the quoted text.
+- Closing the window no longer stops notifications on Windows by default: with Settings > General > Keep WinMail
+  running when the window is closed (default on), WinMail stays in the notification area and keeps announcing
+  new mail (see SPEC.md, **Running in the background**).
 - Mail that arrived while WinMail was closed still doesn't notify on launch (the user's earlier decision;
   `MailService.unannounced()` is untouched; the cache session owns `mail.ts`).
 - Notifications still only show while no WinMail window is focused.

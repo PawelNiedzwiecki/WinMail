@@ -75,7 +75,9 @@ export function registerIpc(
   waiting: WaitingFor,
   deliveries: Deliveries,
   newsletters: Newsletters,
-  unsubscriber: Unsubscriber
+  unsubscriber: Unsubscriber,
+  /** The app's own reaction to a settings change: the tray and starting with Windows. */
+  settingsChanged: (before: Settings, after: Settings) => void
 ): void {
   const attachments = new AttachmentGrants([store.outboxDir, TEMP_ROOT])
 
@@ -136,6 +138,7 @@ export function registerIpc(
     nativeTheme.themeSource = saved.appearance
     deliveries.settingsChanged(before, saved)
     newsletters.settingsChanged(before, saved)
+    settingsChanged(before, saved)
     return saved
   })
 

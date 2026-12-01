@@ -9,6 +9,7 @@ import { useSession, useSessionList } from '../../compose/sessions'
 import { applyReduceMotion } from '../../motion'
 import { toast } from '../../toasts'
 import { ToastStack } from '../ToastStack'
+import { LinkPill } from '../LinkPill'
 import { ComposeForm } from './ComposeForm'
 
 interface Boot {
@@ -98,6 +99,7 @@ export default function PopoutApp() {
     <ComposeContext.Provider value={{ accounts: boot.accounts, settings, aiAvailable: boot.aiAvailable }}>
       <Card id={boot.id} />
       <ToastStack />
+      <LinkPill />
     </ComposeContext.Provider>
   )
 }

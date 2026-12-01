@@ -7,7 +7,8 @@ import {
   shell,
   nativeTheme,
   screen,
-  type MenuItemConstructorOptions
+  type MenuItemConstructorOptions,
+  type Tray
 } from 'electron'
 import { join } from 'path'
 import { release } from 'os'
@@ -26,7 +27,9 @@ import { Unsubscriber } from './unsubscribe'
 import { isHeld } from '../shared/delivery'
 import { cleanTemp } from './attachments'
 import { loadWindowState, trackWindowState } from './windowState'
-import type { MessageSummary, OpenMessageEvent, WaitingInfo, WaitingOpenEvent } from '../shared/types'
+import { createTray } from './tray'
+import { readMailto } from '../shared/mailto'
+import type { MailtoEvent, MessageSummary, OpenMessageEvent, Settings, WaitingInfo, WaitingOpenEvent } from '../shared/types'
 // Copied next to the build output, so it is there in dev and in the installed app alike.
 import appIcon from '../../build/icon.ico?asset'
 
@@ -56,6 +59,8 @@ const READER_BAR = 40
 /** A crashed page reloads at most this often before the window is left as it is. */
 const MAX_RELOADS = 3
 const RELOAD_WINDOW_MS = 60_000
+/** Windows starts WinMail with this at sign-in (Start with Windows): it starts in the tray, window hidden. */
+const HIDDEN_ARG = '--hidden'
 
 let mail: MailService | null = null
 let outbox: Outbox | null = null
@@ -68,6 +73,12 @@ const readers = new Map<number, { win: BrowserWindow; summary: MessageSummary }>
 const mainWindow = () => (mainWin && !mainWin.isDestroyed() ? mainWin : null)
 /** Windows whose renderer has saved its drafts, or can't, so they may close. */
 const mayClose = new WeakSet<BrowserWindow>()
+/** The notification-area icon while WinMail may run in the background (Windows, Keep running on). */
+let tray: Tray | null = null
+/** The user is really quitting (tray Quit, signing out of Windows, an app quit): windows close instead of hiding. */
+let quitRequested = false
+/** Closing the main window hides it to the tray instead, so notifications and timers carry on. */
+const hidesOnClose = () => !!tray && !quitRequested
 
 /**
  * Electron's default menu binds Ctrl+R to reload and Ctrl+W to close, which would reload the
@@ -146,17 +157,47 @@ const webPreferences = () => ({
   nodeIntegration: false
 })
 
+/** Brings the main window forward, also from the tray or the background. */
+function showMain(): BrowserWindow | null {
+  const w = mainWindow()
+  if (!w) return null
+  if (w.isMinimized()) w.restore()
+  w.show()
+  w.focus()
+  return w
+}
+
+/**
+ * A mailto: link becomes a new message in the main window, From the account whose message held it: a message
+ * window knows its account; in the main window the renderer uses the message on show.
+ */
+function composeMailto(from: BrowserWindow, url: string): void {
+  const fields = readMailto(url)
+  const main = mainWindow()
+  if (!fields || !main) return
+  const accountId = readers.get(from.webContents.id)?.summary.accountId
+  const e: MailtoEvent = accountId ? { ...fields, accountId } : fields
+  if (from !== main) showMain()
+  main.webContents.send('app:mailto', e)
+}
+
+/** A link leaving the app: web pages open in the default browser, mailto: in WinMail's own Compose. */
+function openLink(win: BrowserWindow, url: string): void {
+  if (/^mailto:/i.test(url)) composeMailto(win, url)
+  else if (/^https?:/i.test(url)) void shell.openExternal(url)
+}
+
 /** What every window does alike: keep links out, save drafts before closing, recover from crashes. */
-function wireWindow(win: BrowserWindow, overlayHeight?: number): void {
-  // Links in emails open in the default browser, never inside the app.
+function wireWindow(win: BrowserWindow, overlayHeight?: number, onHide?: () => void): void {
+  // Links in emails never open inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^(https?|mailto):/i.test(url)) shell.openExternal(url)
+    openLink(win, url)
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e, url) => {
     if (url !== win.webContents.getURL()) {
       e.preventDefault()
-      if (/^(https?|mailto):/i.test(url)) shell.openExternal(url)
+      openLink(win, url)
     }
   })
 
@@ -168,6 +209,13 @@ function wireWindow(win: BrowserWindow, overlayHeight?: number): void {
 
   // Let the renderer save open drafts first; it answers with app:close-ready.
   win.on('close', (e) => {
+    // The main window, running in the background: it hides and its drafts stay open as they are.
+    if (onHide && hidesOnClose()) {
+      e.preventDefault()
+      win.hide()
+      onHide()
+      return
+    }
     // Nothing to save while the page is still loading or after it crashed.
     if (mayClose.has(win) || win.webContents.isCrashed() || win.webContents.isLoadingMainFrame()) return
     e.preventDefault()
@@ -196,6 +244,10 @@ function wireWindow(win: BrowserWindow, overlayHeight?: number): void {
   win.webContents.on('did-finish-load', () => mayClose.delete(win))
 
   win.webContents.on('context-menu', (_e, p) => showContextMenu(win, p))
+  // Where a hovered link goes, for the pill at the bottom left; Chromium reports links in the message frame too.
+  win.webContents.on('update-target-url', (_e, url) => {
+    if (!win.isDestroyed()) win.webContents.send('app:link-hover', url)
+  })
 }
 
 function loadRenderer(win: BrowserWindow, hash?: string): void {
@@ -204,7 +256,11 @@ function loadRenderer(win: BrowserWindow, hash?: string): void {
   else win.loadFile(join(__dirname, '../renderer/index.html'), hash ? { hash } : undefined)
 }
 
-function createWindow(): BrowserWindow {
+/**
+ * The main window. `hidden` keeps it out of sight until the tray opens it (Start with Windows). `onHide` runs when
+ * closing it only hid it.
+ */
+function createWindow(hidden = false, onHide: () => void = () => {}): BrowserWindow {
 
   // Reopen where it was last; the first time (or if that spot is gone) open large on big screens:
   // most of the usable area, but never smaller than the old default.
@@ -227,11 +283,19 @@ function createWindow(): BrowserWindow {
     webPreferences: webPreferences()
   })
 
-  if (saved?.maximized) win.maximize()
+  // Maximizing shows a window, so a hidden one waits until it is first shown.
+  if (saved?.maximized) {
+    if (hidden) win.once('show', () => win.maximize())
+    else win.maximize()
+  }
   trackWindowState(win)
-  win.once('ready-to-show', () => win.show())
+  if (!hidden) win.once('ready-to-show', () => win.show())
 
-  wireWindow(win)
+  wireWindow(win, undefined, onHide)
+  // Signing out or shutting down closes the window for real.
+  win.on('query-session-end', () => {
+    quitRequested = true
+  })
   // Pop-out compose and message windows belong to this one: they close with it, each saving its draft first.
   win.on('closed', () => {
     for (const { win: p } of [...popouts.values(), ...readers.values()]) if (!p.isDestroyed()) p.close()
@@ -360,12 +424,8 @@ function registerPopouts(): void {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
-    const win = mainWindow()
-    if (!win) return
-    if (win.isMinimized()) win.restore()
-    win.focus()
-  })
+  // Also how a hidden window comes back when WinMail is started again from the Start menu.
+  app.on('second-instance', () => void showMain())
 
   app.whenReady().then(() => {
     // Windows shows notifications only for an app with an AppUserModelID; match the installer's appId.
@@ -472,7 +532,61 @@ if (!app.requestSingleInstanceLock()) {
       showBrief
     })
     setMenu()
-    registerIpc(store, mailService, contacts, queue, mailCache, waiting, deliveries, newsletters, new Unsubscriber(store, mailService))
+    /** Really quits: each window saves its drafts and closes; the last one to go quits (window-all-closed). */
+    const quitApp = () => {
+      quitRequested = true
+      const open = BrowserWindow.getAllWindows()
+      if (!open.length) app.quit()
+      for (const w of open) w.close()
+    }
+    /** The tray follows Keep running (Windows only: elsewhere closing works as it always has). */
+    const syncTray = (s: Settings) => {
+      if (isWin && s.keepRunning && !tray) {
+        tray = createTray(appIcon, {
+          open: () => void showMain(),
+          checkMail: () => mainWindow()?.webContents.send('app:check-mail'),
+          quit: quitApp
+        })
+      } else if (!(isWin && s.keepRunning) && tray) {
+        tray.destroy()
+        tray = null
+      }
+    }
+    /** Start with Windows: only for the installed app, so a dev run never registers the dev Electron. */
+    const syncLoginItem = (s: Settings) => {
+      if (!isWin || !app.isPackaged) return
+      if (app.getLoginItemSettings({ args: [HIDDEN_ARG] }).openAtLogin === s.startWithWindows) return
+      app.setLoginItemSettings({ openAtLogin: s.startWithWindows, args: [HIDDEN_ARG] })
+    }
+    /** The first time closing only hides the window, the tray says so. */
+    const onHidden = () => {
+      if (tray && store.takeTrayHint()) {
+        tray.displayBalloon({
+          iconType: 'info',
+          title: 'WinMail is still running',
+          content:
+            "New mail still notifies you. Open WinMail from this icon, or quit it from the icon's menu. You can change this in Settings > General."
+        })
+      }
+    }
+    syncTray(store.getSettings())
+    syncLoginItem(store.getSettings())
+    const settingsChanged = (before: Settings, after: Settings) => {
+      if (before.keepRunning !== after.keepRunning) syncTray(after)
+      if (before.startWithWindows !== after.startWithWindows) syncLoginItem(after)
+    }
+    registerIpc(
+      store,
+      mailService,
+      contacts,
+      queue,
+      mailCache,
+      waiting,
+      deliveries,
+      newsletters,
+      new Unsubscriber(store, mailService),
+      settingsChanged
+    )
     ipcMain.on('app:close-ready', (e) => {
       const w = BrowserWindow.fromWebContents(e.sender)
       if (!w) return
@@ -493,7 +607,9 @@ if (!app.requestSingleInstanceLock()) {
     setTimeout(tick, CONTACTS_SCAN_DELAY_MS)
     setInterval(tick, TIMER_MS)
     registerPopouts()
-    const win = (mainWin = createWindow())
+    // Started at sign-in: stay in the tray, unless there is no tray to come back from or a warning to show.
+    const startHidden = process.argv.includes(HIDDEN_ARG) && !!tray && !store.recoveredFrom
+    const win = (mainWin = createWindow(startHidden, onHidden))
     // Let the first mailbox load finish before scanning mail for contacts.
     setTimeout(() => void contacts.scan(), CONTACTS_SCAN_DELAY_MS)
     setTimeout(() => {
@@ -512,7 +628,7 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) mainWin = createWindow()
+      if (BrowserWindow.getAllWindows().length === 0) mainWin = createWindow(false, onHidden)
     })
   })
 }
@@ -520,6 +636,7 @@ if (!app.requestSingleInstanceLock()) {
 let quitting = false
 // Messages still inside the undo delay go out now, then connections close; all within a deadline.
 app.on('before-quit', (e) => {
+  quitRequested = true
   if (quitting) return
   quitting = true
   e.preventDefault()
@@ -534,6 +651,7 @@ app.on('before-quit', (e) => {
   })
 })
 
+// With Keep running on, the main window only hides, so this means quitting (or Keep running is off).
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
+  if (process.platform !== 'darwin' || quitRequested) app.quit()
 })

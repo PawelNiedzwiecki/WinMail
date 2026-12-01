@@ -89,6 +89,7 @@ import { SettingsWindow, type SettingsTab } from './components/SettingsWindow'
 import { Welcome } from './components/Welcome'
 import { ContextMenu, type MenuItem } from './components/ContextMenu'
 import { ToastStack } from './components/ToastStack'
+import { LinkPill } from './components/LinkPill'
 import { FolderPicker } from './components/FolderPicker'
 import { LabelPicker } from './components/LabelPicker'
 import { labelsFor } from './components/LabelChips'
@@ -1053,6 +1054,9 @@ export default function App() {
     return () => window.clearInterval(t)
   }, [settings.checkIntervalMin, enabled.length, refresh])
 
+  // Check for New Mail in the tray icon's menu
+  useEffect(() => api.onCheckMail(() => void refresh()), [refresh])
+
   // Push from IMAP IDLE (new mail arrived)
   useEffect(() => {
     let timer: number | undefined
@@ -1848,6 +1852,16 @@ export default function App() {
 
   useEffect(() => startComposeEvents(), [])
   useEffect(() => startPopoutEvents(), [])
+  // A mailto: link clicked in a message: a new message, From the account the message came to.
+  const mailtoFrom = useRef('')
+  mailtoFrom.current = selected?.accountId ?? defaultAccountId()
+  useEffect(
+    () =>
+      api.onMailto(({ accountId, body, ...fields }) =>
+        openInput({ ...fields, accountId: accountId ?? mailtoFrom.current, text: body }, false)
+      ),
+    []
+  )
   const recovered = useRef(false)
   useEffect(() => {
     if (!ready || recovered.current || !enabled.length) return
@@ -2356,6 +2370,7 @@ export default function App() {
         )}
       </AnimatePresence>
       <ToastStack />
+      <LinkPill />
     </div>
   )
 
