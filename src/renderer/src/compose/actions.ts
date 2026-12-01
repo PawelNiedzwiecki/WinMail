@@ -286,6 +286,10 @@ function swapSignature(s: ComposeSession, accountId: string): ComposeSession['si
   return html ? { accountId, html } : null
 }
 
+/** The signature, a forwarded message or an unfolded quote: what comes after the user's own text. */
+const isBelowOwnText = (el: Element) =>
+  el.classList.contains('winmail-signature') || el.classList.contains('gmail_quote') || isForwardBlock(el)
+
 /** Footer pen: puts the signature in, or takes it out. */
 export function toggleSignature(id: string): void {
   const s = getSession(id)
@@ -875,11 +879,20 @@ export function answerConfirm(id: string, choice: 'ok' | 'alt' | 'cancel'): void
 
 // ---------- Templates and AI ----------
 
-/** Inserts a saved template at the cursor. */
+/**
+ * Inserts a saved template at the cursor. With no caret yet, it goes above the signature, the
+ * forwarded message or an unfolded quote, whichever comes first, as the user's own text would.
+ */
 export function insertTemplate(id: string, text: string): void {
   const s = getSession(id)
-  if (!s) return
-  editorOf(id)?.focus('end')
+  const editor = editorOf(id)
+  if (!s || !editor) return
+  if (!editor.focusCaret()) {
+    const root = editor.root()
+    const anchor = s.plain || !root ? undefined : Array.from(root.children).find(isBelowOwnText)
+    if (anchor) editor.focusBefore(anchor)
+    else editor.focus('end')
+  }
   if (s.plain) insertText(text)
   else insertHtml(textToHtml(text))
   autosave.touch(id)

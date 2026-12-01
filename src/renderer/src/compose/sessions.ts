@@ -219,6 +219,10 @@ export interface EditorHandle {
   /** The live content without touching the session. */
   read(): string
   focus(where: 'start' | 'end'): void
+  /** Focuses the editor at the last caret the user left in it; false when there is none (or it is gone). */
+  focusCaret(): boolean
+  /** Focuses the editor with the caret right before `el`, one of its children. */
+  focusBefore(el: Element): void
   root(): HTMLElement | null
 }
 
