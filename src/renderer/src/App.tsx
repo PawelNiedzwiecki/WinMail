@@ -1342,7 +1342,9 @@ export default function App() {
           typeof to === 'string'
             ? await api.move(g.accountId, g.mailbox, g.uids, to, g.uidValidity)
             : await api.moveTo(g.accountId, g.mailbox, g.uids, to.path, g.uidValidity)
-        if (res && res.uids.length) done.push({ accountId: g.accountId, from: g.mailbox, res })
+        // Messages deleted from the Bin are gone for good, so they never get an Undo.
+        const gone = to === 'trash' && deletesForever(mailboxes[g.accountId]?.find((b) => b.path === g.mailbox)?.specialUse)
+        if (res && res.uids.length && !gone) done.push({ accountId: g.accountId, from: g.mailbox, res })
       }
     } catch (e) {
       showError(e)
