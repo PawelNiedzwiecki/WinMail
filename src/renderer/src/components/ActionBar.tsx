@@ -12,8 +12,12 @@ import {
   FolderInput,
   AlarmClock,
   Ellipsis,
-  Tag
+  Tag,
+  Inbox,
+  ShieldCheck
 } from 'lucide-react'
+import type { SpecialUse } from '@shared/types'
+import { offersMoveToInbox } from '@shared/moves'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 
 interface Props {
@@ -23,6 +27,11 @@ interface Props {
   selectionRead: boolean
   /** Move to… needs all selected messages in one account. */
   canMove: boolean
+  /** The folder the selection is in: Archive, All Mail, Snoozed and Bin lead with Move to Inbox; Junk offers Not Junk. */
+  folder?: SpecialUse | null
+  /** False when Archive would leave the selection where it is (it is already archived). */
+  canArchive?: boolean
+  onInbox: () => void
   onArchive: () => void
   onTrash: () => void
   onJunk: () => void
@@ -80,8 +89,17 @@ export function ActionBar(p: Props) {
     return () => ro.disconnect()
   }, [])
 
+  const inJunk = p.folder === 'junk'
   const actions: Action[] = [
-    { id: 'archive', group: 0, hideOrder: 3, title: 'Archive', label: 'Archive', icon: <Archive size={ICON} />, disabled: d, run: p.onArchive },
+    ...(inJunk
+      ? [{ id: 'notJunk', group: 0, hideOrder: 3.5, title: 'Not Junk', label: 'Not Junk', icon: <ShieldCheck size={ICON} />, disabled: d, run: p.onInbox }]
+      : []),
+    ...(offersMoveToInbox(p.folder)
+      ? [{ id: 'inbox', group: 0, hideOrder: 3.5, title: 'Move to Inbox', label: 'Move to Inbox', icon: <Inbox size={ICON} />, disabled: d, run: p.onInbox }]
+      : []),
+    ...(p.canArchive === false
+      ? []
+      : [{ id: 'archive', group: 0, hideOrder: 3, title: 'Archive', label: 'Archive', icon: <Archive size={ICON} />, disabled: d, run: p.onArchive }]),
     { id: 'trash', group: 0, hideOrder: 2, title: 'Delete (Del)', label: 'Delete', icon: <Trash2 size={ICON} />, disabled: d, danger: true, run: p.onTrash },
     { id: 'snooze', group: 0, hideOrder: 8, title: 'Snooze', label: 'Snooze', icon: <AlarmClock size={ICON} />, disabled: d, run: p.onSnooze },
     { id: 'reply', group: 1, hideOrder: 1, title: 'Reply (Ctrl+R)', label: 'Reply', icon: <Reply size={ICON} />, disabled: d, run: p.onReply },
@@ -102,7 +120,9 @@ export function ActionBar(p: Props) {
     ...(p.onLabels
       ? [{ id: 'labels', group: 2, hideOrder: 8.5, title: 'Labels…', label: 'Labels…', icon: <Tag size={ICON} />, disabled: d || !p.canLabel, run: p.onLabels }]
       : []),
-    { id: 'junk', group: 3, hideOrder: 10, title: 'Move to Junk', label: 'Move to Junk', icon: <ShieldAlert size={ICON} />, disabled: d, run: p.onJunk }
+    ...(inJunk
+      ? []
+      : [{ id: 'junk', group: 3, hideOrder: 10, title: 'Move to Junk', label: 'Move to Junk', icon: <ShieldAlert size={ICON} />, disabled: d, run: p.onJunk }])
   ]
 
   // Hide actions (least important first) until what's left fits next to the "…" button.

@@ -16,6 +16,7 @@ import {
   Reply,
   ReplyAll,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Tag,
   Trash2,
@@ -55,7 +56,7 @@ import { optedIn } from '@shared/contentFeatures'
 import { categorize } from '@shared/categorize'
 import { advance, isHeld, isVip, vipAddresses, type HoldRule } from '@shared/delivery'
 import { groupIssues } from '@shared/newsletters'
-import { deletesForever } from '@shared/moves'
+import { alreadyThere, deletesForever } from '@shared/moves'
 import { api } from './api'
 import { Sidebar, inboxPath, type Selection } from './components/Sidebar'
 import { MessageList } from './components/MessageList'
@@ -1324,8 +1325,14 @@ export default function App() {
   /** Delete on these messages removes them for good: they are already in the Bin. */
   const inBin = (items: MessageSummary[]) => items.filter((m) => deletesForever(folderUse(m)))
 
-  /** Moves messages to a special folder or any folder, with Undo. */
-  const moveMessages = async (items: MessageSummary[], to: MoveTarget | { path: string }) => {
+  const hasArchive = (accountId: string) => !!mailboxes[accountId]?.some((b) => b.specialUse === 'archive')
+  /** The move would leave the message where it is (Archive in Archive, Junk in Junk…). */
+  const stays = (m: MessageSummary, to: MoveTarget | { path: string }) =>
+    typeof to === 'string' ? alreadyThere(to, folderUse(m), hasArchive(m.accountId)) : m.mailbox === to.path
+
+  /** Moves messages to a special folder or any folder, with Undo. Messages already there are left alone. */
+  const moveMessages = async (all: MessageSummary[], to: MoveTarget | { path: string }) => {
+    const items = all.filter((m) => !stays(m, to))
     if (!items.length) return
     takeOut(items)
     const done: { accountId: string; from: string; res: MoveResult }[] = []
@@ -1735,6 +1742,8 @@ export default function App() {
     const items = checked.has(m.key) ? targets() : withThread([m])
     const n = items.length
     const inInbox = items.every((x) => x.mailbox === inboxPath(mailboxes[x.accountId]))
+    const inJunk = items.every((x) => folderUse(x) === 'junk')
+    const archived = items.every((x) => stays(x, 'archive'))
     const allSeen = items.every((x) => x.seen)
     const anyFlagged = items.some((x) => x.flagged)
     const single = n === 1 || !checked.has(m.key)
@@ -1760,8 +1769,12 @@ export default function App() {
       'separator',
       ...(inInbox
         ? []
-        : [{ label: 'Move to Inbox', icon: <Inbox size={14} />, onSelect: () => moveMessages(items, 'inbox') }]),
-      { label: 'Archive', icon: <Archive size={14} />, onSelect: () => moveMessages(items, 'archive') },
+        : [
+            inJunk
+              ? { label: 'Not Junk', icon: <ShieldCheck size={14} />, onSelect: () => moveMessages(items, 'inbox') }
+              : { label: 'Move to Inbox', icon: <Inbox size={14} />, onSelect: () => moveMessages(items, 'inbox') }
+          ]),
+      ...(archived ? [] : [{ label: 'Archive', icon: <Archive size={14} />, onSelect: () => moveMessages(items, 'archive') }]),
       {
         label: 'Move to…',
         icon: <FolderInput size={14} />,
@@ -1780,7 +1793,7 @@ export default function App() {
           ]
         : []),
       { label: 'Snooze…', icon: <AlarmClock size={14} />, onSelect: () => askSnooze(items) },
-      { label: 'Move to Junk', icon: <ShieldAlert size={14} />, onSelect: () => moveMessages(items, 'junk') },
+      ...(inJunk ? [] : [{ label: 'Move to Junk', icon: <ShieldAlert size={14} />, onSelect: () => moveMessages(items, 'junk') }]),
       { label: 'Delete', icon: <Trash2 size={14} />, shortcut: 'Del', danger: true, onSelect: () => askTrash(items) },
       ...(single && vipItem(m).length + newsletterItems(m).length
         ? (['separator', ...vipItem(m), ...newsletterItems(m)] as MenuItem[])
@@ -1990,6 +2003,10 @@ export default function App() {
       : undefined
 
   const box = src(selection)
+  // The action bar fits the folder its messages are in: Move to Inbox in Archive, Not Junk in Junk.
+  const barTargets = targets()
+  const barUses = new Set(barTargets.map(folderUse))
+  const barFolder = barTargets.length ? (barUses.size === 1 ? [...barUses][0]! : null) : (box?.specialUse ?? null)
   const inboxView = selection.kind === 'all-inboxes' || (selection.kind === 'mailbox' && box?.specialUse === 'inbox')
   const showCategories = settings.inboxCategories && inboxView
   // The chosen tab widens to show its name; the tinted pill slides over from the previous one.
@@ -2171,6 +2188,9 @@ export default function App() {
               count={multi ? checked.size : 0}
               selectionRead={targets().every((m) => m.seen)}
               canMove={oneAccount(targets())}
+              folder={barFolder}
+              canArchive={!barTargets.length || !barTargets.every((m) => stays(m, 'archive'))}
+              onInbox={() => moveMessages(targets(), 'inbox')}
               onArchive={() => moveMessages(targets(), 'archive')}
               onTrash={() => askTrash()}
               onJunk={() => moveMessages(targets(), 'junk')}
