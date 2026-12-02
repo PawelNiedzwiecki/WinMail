@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { switchedRecipients, toChip } from './addresses'
+import { cardTitle, switchedRecipients, toChip } from './addresses'
 
 const c = (email: string) => toChip({ name: '', email })
 const emails = (r: { to: { email: string }[]; cc: { email: string }[] }) => ({
@@ -31,5 +31,18 @@ describe('switchedRecipients', () => {
     const current = { to: [c('anna@x.com'), c('BOB@x.com')], cc: [] }
     // Bob was typed into To by hand in Reply; Reply all puts him in Cc, so he isn't added twice.
     expect(emails(switchedRecipients(current, reply, replyAll))).toEqual({ to: ['anna@x.com'], cc: ['bob@x.com', 'cara@x.com'] })
+  })
+})
+
+describe('cardTitle', () => {
+  const none = { to: [], cc: [], bcc: [] }
+  it('uses the subject, then the first recipient, then New Message', () => {
+    expect(cardTitle({ ...none, subject: '  Lunch  ', to: [c('anna@x.com')] })).toBe('Lunch')
+    expect(cardTitle({ ...none, subject: '', to: [toChip({ name: 'Anna Kowalska', email: 'anna@x.com' })] })).toBe('To Anna Kowalska')
+    expect(cardTitle({ ...none, subject: ' ', bcc: [c('bob@x.com')] })).toBe('To bob@x.com')
+    expect(cardTitle({ ...none, subject: '' })).toBe('New Message')
+  })
+  it('counts the other recipients', () => {
+    expect(cardTitle({ subject: '', to: [c('anna@x.com'), c('bob@x.com')], cc: [c('cara@x.com')], bcc: [] })).toBe('To anna@x.com +2')
   })
 })

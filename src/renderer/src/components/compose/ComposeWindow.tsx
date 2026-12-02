@@ -2,6 +2,7 @@ import { ExternalLink, Maximize2, Minimize2, Minus, X } from 'lucide-react'
 import { motion, useIsPresent } from 'motion/react'
 import { close, expand, minimize, openInWindow, touchActive } from '../../compose/actions'
 import { api } from '../../api'
+import { cardTitle } from '../../compose/addresses'
 import { useLastSession } from '../../compose/sessions'
 import { dur, exitTransition } from '../../motion'
 import { ComposeForm } from './ComposeForm'
@@ -20,7 +21,7 @@ export function ComposeWindow({ id, right, width, parked }: Props) {
   const present = useIsPresent()
   const s = useLastSession(id)
   if (!s) return null
-  const title = s.subject.trim() || 'New Message'
+  const title = cardTitle(s)
   const cls = `compose${s.minimized ? ' is-minimized' : ''}${s.expanded ? ' is-expanded' : ''}${parked ? ' is-parked' : ''}`
   // motion owns the transform (it writes it inline), so the full-screen centring lives here as x.
   const style = s.expanded

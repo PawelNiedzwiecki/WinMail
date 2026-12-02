@@ -5,6 +5,7 @@ import { api } from '../../api'
 import { flushAll, returnToMain, saveTemplatesFromPopout, setComposeEnv, startPopout, stash } from '../../compose/actions'
 import { ComposeContext } from '../../compose/ComposeContext'
 import type { PopoutPayload } from '../../compose/popout'
+import { cardTitle } from '../../compose/addresses'
 import { useSession, useSessionList } from '../../compose/sessions'
 import { applyReduceMotion } from '../../motion'
 import { toast } from '../../toasts'
@@ -106,7 +107,7 @@ export default function PopoutApp() {
 
 function Card({ id }: { id: string }) {
   const s = useSession(id)
-  const title = s?.subject.trim() || 'New Message'
+  const title = s ? cardTitle(s) : 'New Message'
   useEffect(() => {
     document.title = title
   }, [title])

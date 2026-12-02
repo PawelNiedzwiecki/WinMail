@@ -97,3 +97,13 @@ export function switchedRecipients(current: Recipients, oldComputed: Recipients,
   const cc = merge(next.cc, added(current.cc), to).filter((c) => !to.some((x) => sameEmail(x, c)))
   return { to, cc }
 }
+
+/** A card's title: its subject, else who it goes to ("To Anna Kowalska"), else "New Message". */
+export function cardTitle(s: { subject: string; to: Chip[]; cc: Chip[]; bcc: Chip[] }): string {
+  const subject = s.subject.trim()
+  if (subject) return subject
+  const first = s.to[0] ?? s.cc[0] ?? s.bcc[0]
+  if (!first) return 'New Message'
+  const more = s.to.length + s.cc.length + s.bcc.length - 1
+  return `To ${first.name || first.email}${more > 0 ? ` +${more}` : ''}`
+}
