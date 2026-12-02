@@ -6,7 +6,8 @@ import type {
   ScheduledInfo,
   SendInput,
   Settings,
-  SpecialUse
+  SpecialUse,
+  Template
 } from '@shared/types'
 import { api } from '../api'
 import { dismiss, toast } from '../toasts'
@@ -54,6 +55,8 @@ export interface ComposeEnv {
   openMessage(m: MessageSummary): void
   /** Archives a message with its conversation, with Undo (Send & archive). */
   archive(m: MessageSummary): void
+  /** Opens Settings > Composing, where templates are renamed and edited; absent in a pop-out. */
+  editTemplates?: () => void
   setSettings(s: Settings): void
   /** Focus back to the message list, after a card closes. */
   focusList(): void
@@ -961,9 +964,37 @@ export function saveTemplate(id: string, name: string, overwriteId?: string): vo
   toast(overwriteId ? 'Template updated' : 'Template saved')
 }
 
+/** Deletes a template, with Undo that puts it back where it was. */
 export function deleteTemplate(templateId: string): void {
-  env.setSettings({ ...env.settings, templates: env.settings.templates.filter((t) => t.id !== templateId) })
+  const list = env.settings.templates
+  const at = list.findIndex((t) => t.id === templateId)
+  const removed = list[at]
+  if (!removed) return
+  env.setSettings({ ...env.settings, templates: list.filter((t) => t.id !== templateId) })
+  toast({
+    text: `Template “${removed.name}” deleted`,
+    actions: [
+      {
+        label: 'Undo',
+        run: () => {
+          const now = env.settings.templates
+          if (now.some((t) => t.id === removed.id)) return
+          const i = Math.min(at, now.length)
+          env.setSettings({ ...env.settings, templates: [...now.slice(0, i), removed, ...now.slice(i)] })
+        }
+      }
+    ]
+  })
 }
+
+/** Settings > Composing: renames a template or changes its text. */
+export function updateTemplate(templateId: string, patch: Partial<Pick<Template, 'name' | 'text'>>): void {
+  const templates = env.settings.templates.map((t) => (t.id === templateId ? { ...t, ...patch } : t))
+  env.setSettings({ ...env.settings, templates })
+}
+
+/** Templates > Edit templates…: Settings > Composing, where the main window has it. */
+export const templateEditor = (): (() => void) | undefined => env.editTemplates
 
 /**
  * Asks Claude for a reply to the message being answered and puts it at the top of the body. Sends that message's

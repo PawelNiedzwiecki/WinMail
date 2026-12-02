@@ -1843,6 +1843,7 @@ export default function App() {
     },
     openMessage: (m) => showMessage({ accountId: m.accountId, path: m.mailbox, uid: m.uid }),
     archive: (m) => void moveMessages(withThread([m]), 'archive'),
+    editTemplates: () => setSettingsTab('composing'),
     setSettings: updateSettings,
     focusList: () =>
       (document.querySelector<HTMLElement>('.row.is-selected') ?? document.querySelector<HTMLElement>('.list-scroll'))?.focus(),

@@ -25,6 +25,7 @@ import {
   send,
   setPlain,
   suggestReply,
+  templateEditor,
   toggleSignature
 } from '../../compose/actions'
 import { formatWhen, schedulePresets } from '../../compose/schedule'
@@ -112,11 +113,13 @@ export function ComposeFooter(p: Props) {
     }
     if (menu?.kind === 'templates') {
       const t = p.settings.templates
+      const editTemplates = templateEditor()
       return [
         { label: 'Insert template', disabled: true, onSelect: () => {} },
         ...(t.length ? t.map((x) => ({ label: x.name, onSelect: () => insertTemplate(s.id, x.text) })) : [{ label: 'No templates yet', disabled: true, onSelect: () => {} }]),
         'separator' as const,
         { label: 'Save draft as template…', onSelect: p.onSaveTemplate },
+        ...(editTemplates && t.length ? [{ label: 'Edit templates…', onSelect: editTemplates }] : []),
         ...t.map((x) => ({ label: `Delete “${x.name}”`, danger: true, onSelect: () => deleteTemplate(x.id) }))
       ]
     }
