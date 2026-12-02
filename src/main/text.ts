@@ -77,6 +77,8 @@ export function makePreview(text: string): string {
     .split(/\r?\n/)
     .filter((l) => !l.trimStart().startsWith('>'))
     .join(' ')
+    // Divider lines (=====, -----, _____) fill the preview and say nothing.
+    .replace(/([=\-_*~#+])\1{2,}/g, ' ')
     .replace(/[​-‍͏­﻿]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
