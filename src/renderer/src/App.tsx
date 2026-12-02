@@ -100,13 +100,16 @@ import { ScheduledDialog } from './components/ScheduledDialog'
 import { WaitingDialog, startFollowUp } from './components/WaitingDialog'
 import { DeliveryBar } from './components/DeliveryBar'
 import { BriefCard, type BriefParagraph } from './components/BriefCard'
+import { OfflineNote, ProblemList } from './components/ProblemNote'
+import { looksOffline, type AccountProblem } from '@shared/errors'
+import { useOnline } from './useOnline'
 import { makeBrief } from '@shared/brief'
 import { formatWhen } from './compose/schedule'
 import { groupThreads, type Thread } from './threads'
 import { applyReduceMotion, dur, ease } from './motion'
 import { drawAvatar, drawBadge } from './notifyArt'
 import { printDocument } from './print'
-import { toast } from './toasts'
+import { dismiss as dismissToast, toast } from './toasts'
 import { Resizer, usePaneWidth } from './components/Resizer'
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -332,7 +335,8 @@ export default function App() {
   const [listLoading, setListLoading] = useState(false)
   /** A different list is loading (folder, account or tab changed): show placeholders, not the old rows. */
   const [listSwitching, setListSwitching] = useState(false)
-  const [listError, setListError] = useState<string | null>(null)
+  /** Why the list (or some accounts in it) could not be loaded from the server. */
+  const [listError, setListError] = useState<AccountProblem[] | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   /** accountId|path -> new messages being downloaded right now */
   const [incoming, setIncoming] = useState<Record<string, number>>({})
@@ -351,6 +355,9 @@ export default function App() {
   const [remoteKeys, setRemoteKeys] = useState<Set<string>>(new Set())
   const [aiAvailable, setAiAvailable] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null)
+  /** The account Settings opens on, from "Sign in again" on a password account. */
+  const [settingsAccount, setSettingsAccount] = useState<string | null>(null)
+  const online = useOnline()
   const [sidebarW, setSidebarW, resetSidebarW] = usePaneWidth('winmail.sidebarW', '--sidebar-w', 220, 180, 380)
   const [listW, setListW, resetListW] = usePaneWidth('winmail.listW', '--list-w', 340, 260, 640)
   /** The Add Account sheet: closed, or open on the provider chooser (true) or one provider's sign-in. */
@@ -507,7 +514,7 @@ export default function App() {
       try {
         let result: MessageSummary[]
         let more = false
-        const errors: string[] = []
+        const errors: AccountProblem[] = []
         if (sel.kind === 'all-inboxes') {
           const targets = list.filter((a) => a.enabled)
           const settled = await Promise.allSettled(
@@ -519,7 +526,7 @@ export default function App() {
               return s.value.items
             }
             const a = targets[i]!
-            errors.push(`${a.description}: ${errMsg(s.reason)}`)
+            errors.push({ accountId: a.id, message: errMsg(s.reason) })
             // An account that cannot be reached keeps the rows it has, instead of vanishing from the list.
             if (!keepRows) return []
             const inbox = inboxPath(boxes[a.id])
@@ -537,7 +544,7 @@ export default function App() {
           result = settled.flatMap((s, i) => {
             if (s.status === 'fulfilled') return s.value.items
             const a = targets[i]!
-            errors.push(`${a.description}: ${errMsg(s.reason)}`)
+            errors.push({ accountId: a.id, message: errMsg(s.reason) })
             if (!keepRows) return []
             const path = newsletterPath(boxes[a.id])
             return painted?.[a.id] ?? latest.current.messages.filter((m) => m.accountId === a.id && m.mailbox === path)
@@ -552,7 +559,7 @@ export default function App() {
         shownKey.current = listKeyOf(sel, list, cat)
         setMessages(result)
         setHasMore(more)
-        setListError(errors.length ? errors.join('\n') : null)
+        setListError(errors.length ? errors : null)
       } catch (e) {
         if (req === listReq.current) {
           // A background check that fails keeps the rows already shown, e.g. while offline.
@@ -560,7 +567,7 @@ export default function App() {
             shownKey.current = null
             setMessages([])
           }
-          setListError(errMsg(e))
+          setListError([{ accountId: sel.kind === 'mailbox' || sel.kind === 'label' ? sel.accountId : null, message: errMsg(e) }])
         }
       } finally {
         if (req === listReq.current) {
@@ -1734,6 +1741,48 @@ export default function App() {
     await loadMailboxes(list)
   }
 
+  /** "Retry" on an error: asks every server again, showing progress. */
+  const retry = () => void refresh(false)
+
+  /** "Sign in again" on a refused sign-in: Google accounts go straight to Google, others to their server settings. */
+  const signInAgain = async (accountId: string) => {
+    const acc = accountById[accountId]
+    if (!acc) return
+    if (acc.auth !== 'oauth') {
+      setSettingsAccount(accountId)
+      setSettingsTab('accounts')
+      return
+    }
+    const id = toast({ text: `Finish signing in to ${acc.email} in your browser.`, busy: true, duration: 0 })
+    try {
+      await api.reauthGoogleAccount(accountId)
+      toast({ id, text: `Signed in to ${acc.email} again.` })
+      await accountsChanged()
+      await refresh(false)
+    } catch (e) {
+      const msg = errMsg(e)
+      if (/cancelled/.test(msg)) dismissToast(id)
+      else toast({ id, text: msg, tone: 'error' })
+    }
+  }
+
+  // While offline, one calm note replaces every account's error; otherwise each error offers what can be done about it.
+  const offline = looksOffline(
+    online,
+    enabled.map((a) => a.id),
+    [...Object.entries(accountErrors).map(([accountId, message]) => ({ accountId, message })), ...(listError ?? [])]
+  )
+  const listNote = offline ? (
+    <OfflineNote />
+  ) : listError ? (
+    <ProblemList
+      problems={listError}
+      names={Object.fromEntries(enabled.length > 1 ? accounts.map((a) => [a.id, a.description]) : [])}
+      onRetry={retry}
+      onSignIn={(id) => void signInAgain(id)}
+    />
+  ) : null
+
   const updateSettings = async (s: Settings) => {
     setSettings(s)
     try {
@@ -2076,6 +2125,9 @@ export default function App() {
         accounts={accounts}
         mailboxes={mailboxes}
         errors={accountErrors}
+        offline={offline}
+        onRetry={retry}
+        onSignIn={(id) => void signInAgain(id)}
         selection={selection}
         onSelect={select}
         onOpenSettings={() => setSettingsTab('general')}
@@ -2118,7 +2170,7 @@ export default function App() {
                 loading={!ready || listLoading || (!!aiSearch && !searchResults)}
                 switching={listSwitching}
                 status={status}
-                error={listError}
+                error={listNote}
                 accountLabels={labels}
                 onSelect={onSelectRow}
                 onOpen={(key) => {
@@ -2175,7 +2227,7 @@ export default function App() {
               loading={!ready || listLoading || (!!aiSearch && !searchResults)}
               switching={listSwitching}
               status={status}
-              error={listError}
+              error={listNote}
               accountLabels={labels}
               hasMore={hasMore && !searchResults && !aiSearch}
               draftKeys={draftKeys}
@@ -2260,10 +2312,14 @@ export default function App() {
           <SettingsWindow
             key="settings"
             tab={settingsTab}
+            accountId={settingsAccount}
             accounts={accounts}
             settings={settings}
             onTab={setSettingsTab}
-            onClose={() => setSettingsTab(null)}
+            onClose={() => {
+              setSettingsTab(null)
+              setSettingsAccount(null)
+            }}
             onAddAccount={() => setAdding(true)}
             onAccountsChanged={accountsChanged}
             onSettings={updateSettings}

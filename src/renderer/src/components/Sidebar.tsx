@@ -21,6 +21,7 @@ import {
 import { useState, type ReactNode } from 'react'
 import type { Account, AccountLabels, LabelColour, MailboxInfo, SpecialUse } from '@shared/types'
 import { Collapse } from './Collapse'
+import { ProblemActions } from './ProblemNote'
 
 /**
  * What the list shows: every inbox, one folder, (keyword accounts) every message with a label, or the Magazine (every
@@ -51,7 +52,14 @@ const COUNTED = new Set<SpecialUse | null>(['inbox', 'junk', null])
 interface Props {
   accounts: Account[]
   mailboxes: Record<string, MailboxInfo[]>
+  /** accountId -> why its folders could not be loaded. */
   errors: Record<string, string>
+  /** Offline: the list shows one Offline note, so the accounts show no errors of their own. */
+  offline?: boolean
+  /** Tries an account's server again. */
+  onRetry: (accountId: string) => void
+  /** Signs an account in again after the server refused it: the Google flow, or the account's settings. */
+  onSignIn: (accountId: string) => void
   selection: Selection
   onSelect: (s: Selection) => void
   onOpenSettings: () => void
@@ -184,7 +192,9 @@ export function Sidebar(p: Props) {
           <Section
             key={a.id}
             title={a.description}
-            warning={p.errors[a.id]}
+            warning={p.offline ? undefined : p.errors[a.id]}
+            onRetry={() => p.onRetry(a.id)}
+            onSignIn={() => p.onSignIn(a.id)}
             open={!collapsed[a.id]}
             onToggle={() => toggle(a.id)}
           >
@@ -307,6 +317,8 @@ function Section(props: {
   title: string
   open: boolean
   warning?: string
+  onRetry?: () => void
+  onSignIn?: () => void
   onToggle: () => void
   children: ReactNode
 }) {
@@ -329,7 +341,12 @@ function Section(props: {
       </button>
       <Collapse open={props.open}>
         {props.children}
-        {props.warning && <div className="sb-error">{props.warning}</div>}
+        {props.warning && (
+          <div className="sb-error" role="alert">
+            {props.warning}
+            {props.onRetry && <ProblemActions message={props.warning} onRetry={props.onRetry} onSignIn={props.onSignIn} />}
+          </div>
+        )}
       </Collapse>
     </div>
   )
