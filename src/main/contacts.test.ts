@@ -47,3 +47,20 @@ describe('Contacts.hide', () => {
     expect(emails(c.list('work'))).toEqual(['old@example.com'])
   })
 })
+
+describe('Contacts.suggest', () => {
+  it("offers the From account's contacts, then other accounts', then your own addresses", () => {
+    const c = make()
+    c.recordSent('work', 'Colleague <colleague@work.example>, me@home.example')
+    c.recordSent('home', 'Friend <friend@example.com>')
+    expect(c.suggest('home')).toEqual([
+      { name: 'Friend', email: 'friend@example.com' },
+      { name: 'Colleague', email: 'colleague@work.example' },
+      { name: 'work', email: 'me@work.example', own: true },
+      { name: 'home', email: 'me@home.example', own: true }
+    ])
+    c.hide('home', 'colleague@work.example')
+    expect(emails(c.suggest('home'))).toEqual(['friend@example.com', 'me@work.example', 'me@home.example'])
+    expect(emails(c.suggest('work'))).toContain('colleague@work.example')
+  })
+})

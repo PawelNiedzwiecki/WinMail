@@ -90,7 +90,7 @@ Defined in `src/shared/types.ts` (`WinMailApi`), bridged in `src/preload/index.t
 | findSent | `mail:findSent` | A sent message's copy in Sent (All Mail on Gmail) by Message-ID, for View Message after sending |
 | addDroppedFiles / saveClipboardImage | `compose:addFiles`, `compose:saveImage` | Attach dropped files or a pasted image (paths are checked in main) |
 | showEmojiPanel / onCloseRequested / closeReady | `app:emoji`, `app:close-requested`, `app:close-ready` | Emoji picker; save drafts before the window closes |
-| listContacts / contactsStatus / onContactsChanged | `contacts:*` | Autocomplete |
+| listContacts / suggestContacts / contactsStatus / onContactsChanged | `contacts:*` | Contacts for one account (VIP suggestions); recipient autocomplete across accounts (the From account first, own addresses last) |
 | hideContact | `contacts:hide` | Leave an address out of an account's suggestions until the next send to it |
 | onMailChanged / onMailProgress | events | IDLE push, download progress |
 

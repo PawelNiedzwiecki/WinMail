@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import addressparser from 'nodemailer/lib/addressparser'
+import { rankContacts, suggestionList, type ScoredContact } from '../shared/contacts'
 import type { Account, Address, Contact, ContactsStatus } from '../shared/types'
 import { fetchAddressBook } from './addressbook'
 import type { MailService } from './mail'
@@ -15,11 +16,7 @@ const RECEIVED_WEIGHT = 1
 /** Automated senders nobody wants to write to. */
 const NO_REPLY = /^(no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounces?)([+._-]|@)/i
 
-interface Entry {
-  name: string
-  email: string
-  score: number
-}
+type Entry = ScoredContact
 
 interface AccountContacts {
   /** From the account's mail. */
@@ -79,22 +76,24 @@ export class Contacts {
     void this.scan()
     const c = this.accounts[accountId]
     if (!c) return []
-    const own = new Set(this.store.listAccounts().map((a) => a.email.toLowerCase()))
-    for (const h of c.hidden ?? []) own.add(h)
-    const all = new Map<string, Entry>()
+    const own = this.store.listAccounts().map((a) => a.email.toLowerCase())
     // Address book first so its names win over whatever senders put in From.
-    for (const e of [...c.book, ...c.mail]) {
-      const key = e.email.toLowerCase()
-      if (own.has(key)) continue
-      const prev = all.get(key)
-      if (prev) {
-        prev.score += e.score
-        prev.name ||= e.name
-      } else all.set(key, { ...e })
-    }
-    return [...all.values()]
-      .sort((a, b) => b.score - a.score || (a.name || a.email).localeCompare(b.name || b.email))
-      .map(({ name, email }) => ({ name, email }))
+    return rankContacts([...c.book, ...c.mail], new Set([...own, ...(c.hidden ?? [])]))
+  }
+
+  /** Recipient suggestions for mail from this account: its contacts, then other accounts', then your own addresses. */
+  suggest(accountId: string): Contact[] {
+    void this.scan()
+    const c = this.accounts[accountId]
+    const others = Object.entries(this.accounts)
+      .filter(([id]) => id !== accountId)
+      .flatMap(([, o]) => [...o.book, ...o.mail])
+    return suggestionList({
+      from: c ? [...c.book, ...c.mail] : [],
+      others,
+      own: this.store.listAccounts().map((a) => ({ name: a.name, email: a.email })),
+      hidden: new Set(c?.hidden)
+    })
   }
 
   status(accountId: string): ContactsStatus {

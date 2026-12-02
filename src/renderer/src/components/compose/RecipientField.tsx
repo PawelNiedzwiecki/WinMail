@@ -212,7 +212,9 @@ export function RecipientField(p: Props) {
               <span className="suggest-avatar">{initials(c.name || c.email)}</span>
               <span className="suggest-text">
                 <span className="suggest-name">{c.name || c.email}</span>
-                {c.name && <span className="suggest-email">{c.email}</span>}
+                {(c.name || c.own) && (
+                  <span className="suggest-email">{c.own ? (c.name ? `${c.email} · you` : 'you') : c.email}</span>
+                )}
               </span>
               <button
                 className="suggest-x"

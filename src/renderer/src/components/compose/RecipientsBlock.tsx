@@ -26,16 +26,17 @@ export function RecipientsBlock({ session: s, accounts, controls }: Props) {
   const inputs = useRef<Partial<Record<Field, HTMLInputElement | null>>>({})
   const fromButton = useRef<HTMLDivElement>(null)
 
-  // Suggestions come from the From account; reload when its contacts finish loading.
+  // The From account's contacts first, then other accounts' and your own addresses;
+  // any account finishing a scan can change the list.
   useEffect(() => {
     let live = true
     const load = () =>
       api
-        .listContacts(s.accountId)
+        .suggestContacts(s.accountId)
         .then((c) => live && setContacts(c))
         .catch((err) => console.error('Could not load contacts:', err))
     load()
-    const off = api.onContactsChanged((id) => id === s.accountId && load())
+    const off = api.onContactsChanged(load)
     return () => {
       live = false
       off()

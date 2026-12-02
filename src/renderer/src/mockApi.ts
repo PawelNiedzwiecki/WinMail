@@ -29,6 +29,7 @@ import {
   type WaitingOpenEvent,
   type WinMailApi
 } from '@shared/types'
+import { suggestionList } from '@shared/contacts'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const ago = (mins: number) => new Date(Date.now() - mins * 60_000).toISOString()
@@ -1139,6 +1140,16 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
     async listContacts() {
       await sleep(100)
       return mockContacts.filter((c) => !hiddenContacts.has(c.email))
+    },
+    async suggestContacts(id) {
+      await sleep(100)
+      const mine = accounts.map((a) => ({ name: a.name, email: a.email }))
+      return suggestionList({
+        from: mockContacts.map((c) => ({ ...c, score: 1 })),
+        others: id === accounts[0]?.id ? [] : [{ name: 'Robin Ortega', email: 'robin.ortega@example.net', score: 1 }],
+        own: mine,
+        hidden: hiddenContacts
+      })
     },
     async hideContact(_id, email) {
       hiddenContacts.add(email.toLowerCase())

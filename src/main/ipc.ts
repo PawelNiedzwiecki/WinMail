@@ -286,6 +286,7 @@ export function registerIpc(
   handle('ai:search', (question: string) => askSearch(store, question))
 
   handle('contacts:list', (id: string) => contacts.list(id))
+  handle('contacts:suggest', (id: string) => contacts.suggest(id))
   handle('contacts:status', (id: string) => contacts.status(id))
   handle('contacts:hide', (id: string, email: string) => {
     if (typeof id !== 'string' || typeof email !== 'string') throw new Error('Nothing to hide.')

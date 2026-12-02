@@ -81,6 +81,8 @@ export interface Address {
 export interface Contact {
   name: string
   email: string
+  /** One of the user's own addresses, offered last in suggestions. */
+  own?: boolean
 }
 
 export interface ContactsStatus {
@@ -832,10 +834,12 @@ export interface WinMailApi {
 
   /** The account's address book plus people from its mail, best match first. */
   listContacts(accountId: string): Promise<Contact[]>
+  /** Recipient suggestions for mail from this account: its contacts, then other accounts', then the user's own addresses. */
+  suggestContacts(accountId: string): Promise<Contact[]>
   contactsStatus(accountId: string): Promise<ContactsStatus>
   /** Removes an address from the account's suggestions until something is sent to it again. */
   hideContact(accountId: string, email: string): Promise<void>
-  /** Fires when an account's contacts finish loading. */
+  /** Fires when an account's contacts finish loading or change. */
   onContactsChanged(cb: (accountId: string) => void): () => void
 
   /** Folder list as last saved on this PC; null when nothing has been saved for the account. */
