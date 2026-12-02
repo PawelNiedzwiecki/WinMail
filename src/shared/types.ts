@@ -767,6 +767,8 @@ export interface WinMailApi {
   listScheduled(): Promise<ScheduledInfo[]>
   /** Removes it from the queue and returns it for editing. */
   cancelScheduled(id: string): Promise<SendInput>
+  /** Send now: a scheduled message goes out after the undo delay instead; `cancelScheduled` still takes it back. */
+  sendScheduledNow(id: string): Promise<QueuedSend>
   onScheduledChanged(cb: () => void): () => void
 
   /** Sent messages waiting for a reply, nudged ones first, then by when they come back. */

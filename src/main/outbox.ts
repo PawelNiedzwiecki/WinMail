@@ -51,8 +51,7 @@ export class Outbox {
 
   /** Holds a message for the undo-send delay, then sends it. */
   async queue(input: SendInput): Promise<QueuedSend> {
-    const delay = Math.min(Math.max(0, this.store.getSettings().undoSendSec * 1000), MAX_UNDO_MS)
-    const item = await this.add(input, new Date(Date.now() + delay).toISOString(), 'undo')
+    const item = await this.add(input, new Date(Date.now() + this.undoDelay()).toISOString(), 'undo')
     this.arm(item)
     return { id: item.id, sendAt: item.sendAt }
   }
@@ -79,6 +78,25 @@ export class Outbox {
     this.store.setScheduled([...this.store.listScheduled(), item])
     this.changed()
     return item
+  }
+
+  /**
+   * Send now for a scheduled message: it becomes an undo-send message, going out after the usual undo
+   * delay, so the Sending… toast can still take it back.
+   */
+  sendNow(id: string): QueuedSend {
+    if (this.inFlight.has(id)) throw new Error('This message is already being sent.')
+    const item = this.store.listScheduled().find((s) => s.id === id)
+    if (!item) throw new Error('This message has already been sent.')
+    const next: Scheduled = { ...item, kind: 'undo', sendAt: new Date(Date.now() + this.undoDelay()).toISOString(), error: undefined }
+    this.store.setScheduled(this.store.listScheduled().map((s) => (s.id === id ? next : s)))
+    this.arm(next)
+    this.changed()
+    return { id, sendAt: next.sendAt }
+  }
+
+  private undoDelay(): number {
+    return Math.min(Math.max(0, this.store.getSettings().undoSendSec * 1000), MAX_UNDO_MS)
   }
 
   /** Takes a message out of the queue for editing; its attachment copies stay for a week. */

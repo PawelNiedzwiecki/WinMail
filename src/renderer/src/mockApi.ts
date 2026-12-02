@@ -942,6 +942,13 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
     async listScheduled() {
       return scheduled.map(({ input: _i, ...info }) => info)
     },
+    async sendScheduledNow(id) {
+      const item = scheduled.find((s) => s.id === id)
+      if (!item) throw new Error('This message has already been sent.')
+      scheduled = scheduled.filter((s) => s.id !== id)
+      scheduledChanged()
+      return api.queueSend(item.input)
+    },
     async cancelScheduled(id) {
       const queued = undoQueue.get(id)
       if (queued) {

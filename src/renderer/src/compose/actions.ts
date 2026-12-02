@@ -649,7 +649,14 @@ export async function flushAll(): Promise<void> {
 // ---------- Sending ----------
 
 /** Outbox items this window queued: which card they came from and their toast. */
-const queued = new Map<string, { sessionId: string; toastId: number; accountId: string }>()
+interface Queued {
+  sessionId: string
+  toastId: number
+  accountId: string
+  /** What Undo does instead of reopening the message, e.g. putting a Send now back on its schedule. */
+  restore?: (input: SendInput) => Promise<string>
+}
+const queued = new Map<string, Queued>()
 
 export { ownText }
 
@@ -725,7 +732,7 @@ export async function send(id: string, skip: Confirm['kind'][] = []): Promise<vo
 }
 
 /** The "Sending…" toast with Undo, and the link from the outbox item to its card (none for a pop-out's). */
-function trackQueued(q: QueuedSend, sessionId: string, accountId: string): void {
+function trackQueued(q: QueuedSend, sessionId: string, accountId: string, restore?: Queued['restore']): void {
   const undoable = Date.parse(q.sendAt) - Date.now() > 500
   const toastId = toast({
     text: 'Sending…',
@@ -733,7 +740,7 @@ function trackQueued(q: QueuedSend, sessionId: string, accountId: string): void 
     duration: 0,
     actions: undoable ? [{ label: 'Undo', run: () => void undoSend(q.id) }] : []
   })
-  queued.set(q.id, { sessionId, toastId, accountId })
+  queued.set(q.id, { sessionId, toastId, accountId, restore })
 }
 
 /** Puts a card back after Undo or a failed send: inline if its message is still open, else docked. */
@@ -750,6 +757,7 @@ async function undoSend(outboxId: string): Promise<void> {
   try {
     const input = await api.cancelScheduled(outboxId)
     queued.delete(outboxId)
+    if (q?.restore) return void toast(await q.restore(input))
     if (q && getSession(q.sessionId)) bringBack(q.sessionId, { dirty: true })
     else {
       const s = fromInput(input, { dirty: true })
@@ -805,6 +813,19 @@ export function startComposeEvents(): () => void {
   })
   void collectFailed()
   return off
+}
+
+/** Scheduled > Send Now: it goes after the undo delay, and Undo puts it back on its schedule. */
+export async function sendScheduledNow(info: ScheduledInfo): Promise<void> {
+  try {
+    const q = await api.sendScheduledNow(info.id)
+    trackQueued(q, '', info.accountId, async (input) => {
+      await api.scheduleSend(input, info.sendAt)
+      return `Back on schedule for ${formatWhen(new Date(info.sendAt))}`
+    })
+  } catch (e) {
+    toast({ text: errText(e), tone: 'error' })
+  }
 }
 
 /** "View Message" after sending: the sent copy selected in Sent, or just the folder when it can't be found. */

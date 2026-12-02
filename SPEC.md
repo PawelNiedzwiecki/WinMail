@@ -86,6 +86,7 @@ Defined in `src/shared/types.ts` (`WinMailApi`), bridged in `src/preload/index.t
 | answerInvite / openInvite | `mail:answerInvite`, `mail:openInvite` | RSVP to a calendar invitation (iMIP REPLY to the organiser); open its .ics in the default calendar app |
 | send | `mail:send` | SMTP send (+ append to Sent where needed) |
 | queueSend / cancelScheduled / takeFailedSends / onOutbox | `outbox:queue`, `outbox:cancel`, `outbox:takeFailed`, event `outbox:event` | Undo send: held for `undoSendSec`, then sent; failures come back once. A sent event carries the Message-ID |
+| sendScheduledNow | `outbox:sendNow` | Send now: a scheduled message becomes an undo-send one, going after `undoSendSec` |
 | findSent | `mail:findSent` | A sent message's copy in Sent (All Mail on Gmail) by Message-ID, for View Message after sending |
 | addDroppedFiles / saveClipboardImage | `compose:addFiles`, `compose:saveImage` | Attach dropped files or a pasted image (paths are checked in main) |
 | showEmojiPanel / onCloseRequested / closeReady | `app:emoji`, `app:close-requested`, `app:close-ready` | Emoji picker; save drafts before the window closes |
@@ -314,7 +315,7 @@ New methods added by roadmap items are listed in the changelog entry that introd
 - **Conversations** (Settings, on by default): rows grouped by Gmail thread id, else Message-ID / References within an account, with a count badge; opening one marks it all read and shows earlier messages as collapsible cards above the newest (Gmail adds your Sent replies from All Mail). Actions apply to the whole conversation.
 - **Move to…** folder picker (type to filter), **Snooze** (later today, tomorrow, this weekend, next week, or a date) from the toolbar, context menu, More menu, `v` / `b`.
 - **Reading pane:** More menu (Print, Show Original with Copy / Save as .eml, Summarise with a Claude key, Move to, Snooze); mailing-list banner with Unsubscribe (RFC 8058 one-click POST, else a prefilled mailto message, else the link).
-- **Sidebar:** Scheduled entry while sends are scheduled (Edit or Cancel send, with Undo); right-click a folder for Mark All as Read.
+- **Sidebar:** Scheduled entry while sends are scheduled (Send Now, Edit or Cancel send, with Undo; Send Now goes after the undo-send delay, and its Undo puts the message back on its schedule); right-click a folder for Mark All as Read.
 - **Gmail inbox tabs:** All, Primary, Social, Promotions, Updates, Forums on a Google account's Inbox (`category:` search).
 - **Notifications:** clicking one opens that message.
 - **Settings > General:** Notifications, Group by conversation, Gmail-style single-key shortcuts, Claude API key.

@@ -90,6 +90,7 @@ const api: WinMailApi = {
   scheduleSend: (input, sendAt) => call('outbox:schedule', input, sendAt),
   listScheduled: () => call('outbox:list'),
   cancelScheduled: (id) => call('outbox:cancel', id),
+  sendScheduledNow: (id) => call('outbox:sendNow', id),
   onScheduledChanged: (cb) => on('outbox:changed', cb),
 
   listWaiting: () => call('waiting:list'),
