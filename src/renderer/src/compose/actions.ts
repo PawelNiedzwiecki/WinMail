@@ -674,6 +674,7 @@ interface Queued {
   restore?: (input: SendInput) => Promise<string>
 }
 const queued = new Map<string, Queued>()
+const countdowns = new Map<string, number>()
 
 export { ownText }
 
@@ -757,12 +758,26 @@ export async function send(id: string, skip: Confirm['kind'][] = [], archive = f
 function trackQueued(q: QueuedSend, sessionId: string, accountId: string, restore?: Queued['restore']): void {
   const undoable = Date.parse(q.sendAt) - Date.now() > 500
   const toastId = toast({
-    text: 'Sending…',
+    text: sendCountdown(q.sendAt),
     busy: true,
     duration: 0,
     actions: undoable ? [{ label: 'Undo', run: () => void undoSend(q.id) }] : []
   })
   queued.set(q.id, { sessionId, toastId, accountId, restore })
+  if (undoable) countdowns.set(q.id, window.setInterval(() => {
+    if (!queued.has(q.id)) return
+    toast({ id: toastId, text: sendCountdown(q.sendAt), busy: true, duration: 0, actions: [{ label: 'Undo', run: () => void undoSend(q.id) }] })
+  }, 1000))
+}
+
+function sendCountdown(sendAt: string): string {
+  return `Sending in ${Math.max(0, Math.ceil((Date.parse(sendAt) - Date.now()) / 1000))} s…`
+}
+
+function stopCountdown(id: string): void {
+  const timer = countdowns.get(id)
+  if (timer !== undefined) window.clearInterval(timer)
+  countdowns.delete(id)
 }
 
 /** Puts a card back after Undo or a failed send: inline if its message is still open, else docked. */
@@ -778,6 +793,7 @@ async function undoSend(outboxId: string): Promise<void> {
   const q = queued.get(outboxId)
   try {
     const input = await api.cancelScheduled(outboxId)
+    stopCountdown(outboxId)
     queued.delete(outboxId)
     if (q?.restore) return void toast(await q.restore(input))
     if (q && getSession(q.sessionId)) bringBack(q.sessionId, { dirty: true })
@@ -797,6 +813,7 @@ async function collectFailed(): Promise<void> {
   const list = await api.takeFailedSends().catch(() => [])
   for (const f of list) {
     const q = queued.get(f.id)
+    stopCountdown(f.id)
     queued.delete(f.id)
     if (q) dismiss(q.toastId)
     const banner = { tone: 'error' as const, text: `Couldn't send: ${f.error}` }
@@ -821,6 +838,7 @@ export function startComposeEvents(): () => void {
     }
     const q = queued.get(e.id)
     if (!q) return
+    stopCountdown(e.id)
     queued.delete(e.id)
     autosave.forget(q.sessionId)
     removeSession(q.sessionId)

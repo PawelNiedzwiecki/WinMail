@@ -1095,15 +1095,19 @@ export default function App() {
   /** "Not a Newsletter" moves a message back to the Inbox; "Always a Newsletter" moves it out. Both remember the sender. */
   const newsletterRule = async (m: MessageSummary, rule: 'always' | 'never') => {
     const name = m.from.name || m.from.email
+    const previous = settings.newsletterRules.find((r) => r.email.toLowerCase() === m.from.email.toLowerCase())?.rule ?? null
     try {
-      await api.setNewsletterRule(m.from, rule, { accountId: m.accountId, mailbox: m.mailbox, uid: m.uid, uidValidity: m.uidValidity })
+      await api.setNewsletterRule(m.from, rule, { accountId: m.accountId, mailbox: m.mailbox, uid: m.uid, uidValidity: m.uidValidity, messageId: m.messageId })
       mapLists((list) => list.filter((x) => x.key !== m.key))
       if (selectedKey === m.key) setSelectedKey(null)
-      toast(
-        rule === 'never'
-          ? `Moved to the Inbox. Mail from ${name} will stay there.`
-          : `Moved to the Magazine. Mail from ${name} will go there too.`
-      )
+      const undo = async () => {
+        try {
+          await api.setNewsletterRule(m.from, previous, { accountId: m.accountId, mailbox: rule === 'never' ? inboxPath(mailboxes[m.accountId])! : (mailboxes[m.accountId]?.find((b) => b.specialUse === 'newsletters')?.path ?? m.mailbox), uid: m.uid, uidValidity: m.uidValidity, messageId: m.messageId })
+          void refresh(true)
+        } catch (e) { showError(e) }
+      }
+      lastUndo.current = undo
+      toast({ text: rule === 'never' ? `Moved to the Inbox. Mail from ${name} will stay there.` : `Moved to the Magazine. Mail from ${name} will go there too.`, actions: [{ label: 'Undo', run: () => void undo() }] })
     } catch (e) {
       showError(e)
     }
@@ -1454,7 +1458,12 @@ export default function App() {
       ? async () => {
           lastUndo.current = null
           try {
-            for (const d of done) await api.moveTo(d.accountId, d.res.path, d.res.uids, d.from, d.res.uidValidity)
+            const restored: string[] = []
+            for (const d of done) {
+              const result = await api.moveTo(d.accountId, d.res.path, d.res.uids, d.from, d.res.uidValidity)
+              if (result) restored.push(...result.uids.map((uid) => `${d.accountId}|${d.from}|${uid}`))
+            }
+            if (restored.length) pendingOpen.current = restored[0]!
             toast('Move undone')
           } catch (e) {
             showError(e)
@@ -1471,8 +1480,18 @@ export default function App() {
     takeOut(items)
     try {
       for (const g of byFolder(items)) await api.snooze(g.accountId, g.mailbox, g.uids, at.toISOString(), g.uidValidity)
-      lastUndo.current = null
-      toast(`${count(items.length)} snoozed until ${formatWhen(at)}`)
+      const undo = async () => {
+        try {
+          for (const id of new Set(items.map((m) => m.accountId))) {
+            const results = await api.unsnooze(id, items.filter((m) => m.accountId === id).map((m) => m.messageId).filter((id): id is string => !!id))
+            const first = results[0]
+            if (first) pendingOpen.current = `${id}|${first.path}|${first.uids[0]}`
+          }
+          void refresh(true, new Set(items.map((m) => m.accountId)))
+        } catch (e) { showError(e) }
+      }
+      lastUndo.current = undo
+      toast({ text: `${count(items.length)} snoozed until ${formatWhen(at)}`, actions: [{ label: 'Undo', run: () => void undo() }] })
     } catch (e) {
       showError(e)
       putBack(items)
@@ -1491,6 +1510,16 @@ export default function App() {
     if (flags.seen !== undefined) for (const m of changed) if (m.seen !== flags.seen) adjustUnseen(m, flags.seen ? -1 : 1)
     try {
       for (const g of byFolder(changed)) await api.setFlags(g.accountId, g.mailbox, g.uids, flags, g.uidValidity)
+      const undo = async () => {
+        for (const b of before) {
+          const m = changed.find((x) => x.key === b.key)!
+          await api.setFlags(m.accountId, m.mailbox, [m.uid], { seen: b.seen, flagged: b.flagged }, m.uidValidity)
+          patchMessage(b.key, { seen: b.seen, flagged: b.flagged })
+        }
+        if (flags.seen !== undefined) before.forEach((b) => { const m = changed.find((x) => x.key === b.key)!; if (b.seen !== flags.seen) adjustUnseen(m, b.seen ? 1 : -1) })
+      }
+      lastUndo.current = undo
+      toast({ text: 'Message updated', actions: [{ label: 'Undo', run: () => void undo() }] })
     } catch (e) {
       for (const b of before) patchMessage(b.key, { seen: b.seen, flagged: b.flagged })
       showError(e)
@@ -1503,12 +1532,22 @@ export default function App() {
 
   const markAllRead = async (accountId: string, path: string) => {
     try {
-      await api.markAllRead(accountId, path)
-      mapLists((list) => list.map((m) => (m.accountId === accountId && m.mailbox === path ? { ...m, seen: true } : m)))
+      const uids = await api.markAllRead(accountId, path)
+      const changed = messages.filter((m) => m.accountId === accountId && m.mailbox === path && uids.includes(m.uid) && !m.seen)
+      mapLists((list) => list.map((m) => (m.accountId === accountId && m.mailbox === path && uids.includes(m.uid) ? { ...m, seen: true } : m)))
       setMailboxes((all) => ({
         ...all,
-        [accountId]: (all[accountId] ?? []).map((b) => (b.path === path ? { ...b, unseen: 0 } : b))
+        [accountId]: (all[accountId] ?? []).map((b) => (b.path === path ? { ...b, unseen: Math.max(0, b.unseen - uids.length) } : b))
       }))
+      if (uids.length) {
+        const undo = async () => {
+          await api.setFlags(accountId, path, uids, { seen: false })
+          patchMessages(new Set(changed.map((m) => m.key)), { seen: false })
+          setMailboxes((all) => ({ ...all, [accountId]: (all[accountId] ?? []).map((b) => b.path === path ? { ...b, unseen: b.unseen + uids.length } : b) }))
+        }
+        lastUndo.current = undo
+        toast({ text: `${uids.length} marked as read`, actions: [{ label: 'Undo', run: () => void undo() }] })
+      }
     } catch (e) {
       showError(e)
     }
@@ -1571,7 +1610,12 @@ export default function App() {
         for (const g of byFolder(changed.filter((m) => !left.has(m.key)))) {
           await api.setLabels(g.accountId, g.mailbox, g.uids, inverse, g.uidValidity)
         }
-        for (const d of moved) await api.setLabels(d.accountId, d.res.path, d.res.uids, inverse, d.res.uidValidity)
+        const restored: string[] = []
+        for (const d of moved) {
+          const result = await api.setLabels(d.accountId, d.res.path, d.res.uids, inverse, d.res.uidValidity)
+          if (result) restored.push(...result.uids.map((uid) => `${d.accountId}|${result.path}|${uid}`))
+        }
+        if (restored.length) pendingOpen.current = restored[0]!
         patch(restore)
         if (gone.length && !moved.length) putBack(gone.map(restore))
         if (moved.length) void refresh(true, new Set(changed.map((m) => m.accountId)))

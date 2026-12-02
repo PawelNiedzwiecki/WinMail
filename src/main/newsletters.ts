@@ -14,6 +14,9 @@ const SWEEP_EVERY_MS = 5 * 60_000
 /** What Newsletters needs from the mail service. */
 export interface NewsletterMail {
   inboxPath(accountId: string): string
+  newsletterPath?(accountId: string, create: boolean): Promise<string | undefined>
+  moveMessageById?(accountId: string, messageId: string, dest: string): Promise<unknown>
+  moveTo?(accountId: string, path: string, uids: number[], dest: string, uidValidity?: string): Promise<unknown>
   inboxAfter(
     accountId: string,
     mark: { uidValidity: string; uid: number } | null,
@@ -204,13 +207,15 @@ export class Newsletters {
   async setRule(sender: Address, rule: 'always' | 'never' | null, message?: MessageRef): Promise<void> {
     this.store.setNewsletterRules(withRule(this.settings.newsletterRules, sender, rule))
     this.changed()
-    if (!message || !rule) return
+    if (!message) return
     const inbox = this.mail.inboxPath(message.accountId)
-    if (rule === 'never' && message.mailbox !== inbox) {
-      await this.mail.moveToInbox(message.accountId, message.mailbox, [message.uid], message.uidValidity)
-    } else if (rule === 'always' && message.mailbox === inbox && this.settings.newsletters) {
-      await this.mail.moveToNewsletters(message.accountId, inbox, [message.uid], message.uidValidity)
-    } else return
+    const newsletter = await this.mail.newsletterPath?.(message.accountId, false)
+    const dest = rule === 'never' ? inbox : rule === 'always' ? (this.settings.newsletters ? newsletter : undefined) : message.mailbox === inbox ? newsletter : inbox
+    // The Newsletters folder may not exist yet; moveToNewsletters creates it.
+    if (!dest && !(rule === 'always' && this.settings.newsletters)) return
+    if (dest && message.messageId && this.mail.moveMessageById) await this.mail.moveMessageById(message.accountId, message.messageId, dest)
+    else if (dest !== message.mailbox && rule === 'never') await this.mail.moveToInbox(message.accountId, message.mailbox, [message.uid], message.uidValidity)
+    else if (dest !== message.mailbox && rule === 'always') await this.mail.moveToNewsletters(message.accountId, message.mailbox, [message.uid], message.uidValidity)
     this.changed()
   }
 }

@@ -28,6 +28,8 @@ import { normaliseRemoteAllowed } from '../shared/remoteContent'
 export interface Snoozed {
   accountId: string
   messageId: string
+  /** Mailbox to restore to when Undo is used; absent on snoozes saved by older versions. */
+  mailbox?: string
   /** ISO time. */
   until: string
 }

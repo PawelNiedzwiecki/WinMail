@@ -61,6 +61,7 @@ const api: WinMailApi = {
   move: (id, path, uids, target, v) => call('mail:move', id, path, uids, target, v),
   moveTo: (id, path, uids, dest, v) => call('mail:moveTo', id, path, uids, dest, v),
   snooze: (id, path, uids, until, v) => call('mail:snooze', id, path, uids, until, v),
+  unsnooze: (id, ids) => call('mail:unsnooze', id, ids),
   saveAttachment: (id, path, uid, index, v) => call('mail:saveAttachment', id, path, uid, index, v),
   answerInvite: (id, path, uid, answer, v) => call('mail:answerInvite', id, path, uid, answer, v),
   openInvite: (id, path, uid, v) => call('mail:openInvite', id, path, uid, v),
