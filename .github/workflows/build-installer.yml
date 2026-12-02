@@ -1,0 +1,35 @@
+name: Build installer
+
+# Every merge to master builds the Windows installer and keeps it as a workflow artifact
+# (Actions run page > Artifacts). Public releases stay tag-driven, see release.yml.
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - run: yarn dist:win
+        env:
+          MAIN_VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      - uses: actions/upload-artifact@v5
+        with:
+          name: WinMail-installer-${{ github.sha }}
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
