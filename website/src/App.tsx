@@ -5,7 +5,8 @@ import { Mark } from './Mark'
 import { MailMockup } from './MailMockup'
 import { onScroll, rise, slideIn, stagger } from './siteMotion'
 
-const DOWNLOAD_URL = 'https://github.com/PawelNiedzwiecki/WinMail/releases/latest'
+// A stable installer name (package.json build.win.artifactName) makes this link always fetch the newest release.
+const DOWNLOAD_URL = 'https://github.com/PawelNiedzwiecki/WinMail/releases/latest/download/WinMail-Setup.exe'
 
 export default function App() {
   return (
@@ -77,7 +78,9 @@ function Hero() {
           <a href={DOWNLOAD_URL} className="btn btn-primary">
             Download for Windows
           </a>
-          <span className="actions-note">Windows 10 and 11</span>
+          <span className="actions-note">
+            Windows 10 and 11. Not code-signed yet, so Windows may warn: choose More info, then Run anyway.
+          </span>
         </motion.div>
       </motion.div>
     </motion.section>
