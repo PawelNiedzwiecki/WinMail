@@ -5,6 +5,7 @@ import { QUOTE_STYLE } from './outgoing'
 import { escapeHtml, sanitizeHtml, textToHtml } from './sanitize'
 import { cleanedText } from '@shared/trackers'
 import { shieldHtml } from '../trackerShield'
+import type { QuoteSelection } from './selection'
 import type { ReplyMode } from './sessions'
 
 export const subjectFor = (mode: ReplyMode, subject: string) =>
@@ -47,19 +48,33 @@ export function replyRecipients(
   return { to: chipsFromAddresses(dedupe(to)), cc: chipsFromAddresses(dedupe(cc)) }
 }
 
-/** The message's own content for quoting: its HTML cleaned for the editor, or its text. */
-function original(summary: MessageSummary, detail: MessageDetail | null, allowRemote: boolean): string {
+/** HTML or text from the message cleaned for the editor. */
+function cleaned(html: string | null | undefined, text: string, allowRemote: boolean): string {
   // The Tracker shield runs first, so a Tracking pixel in the original is never sent on with the reply.
-  if (detail?.html) return sanitizeHtml(shieldHtml(detail.html).html, { blockRemote: !allowRemote })
-  return textToHtml(cleanedText(detail?.text ?? summary.preview))
+  if (html) return sanitizeHtml(shieldHtml(html).html, { blockRemote: !allowRemote })
+  return textToHtml(cleanedText(text))
 }
 
-/** Gmail's quote markup, so Gmail users get "Show trimmed content" for it too. */
-export function replyQuote(summary: MessageSummary, detail: MessageDetail | null, allowRemote: boolean): string {
+/** The message's own content for quoting: its HTML cleaned for the editor, or its text. */
+function original(summary: MessageSummary, detail: MessageDetail | null, allowRemote: boolean): string {
+  return cleaned(detail?.html, detail?.text ?? summary.preview, allowRemote)
+}
+
+/**
+ * Gmail's quote markup, so Gmail users get "Show trimmed content" for it too. With `selection` (text selected in
+ * the message when Reply was pressed), only that part is quoted, as in Apple Mail and Outlook.
+ */
+export function replyQuote(
+  summary: MessageSummary,
+  detail: MessageDetail | null,
+  allowRemote: boolean,
+  selection?: QuoteSelection
+): string {
   const attr = `On ${escapeHtml(when(summary.date))}, ${escapeHtml(who(summary.from))} wrote:`
+  const body = selection ? cleaned(selection.html, selection.text, allowRemote) : original(summary, detail, allowRemote)
   return (
     `<div class="gmail_quote"><div class="gmail_attr" dir="ltr">${attr}<br></div>` +
-    `<blockquote class="gmail_quote" style="${QUOTE_STYLE}">${original(summary, detail, allowRemote)}</blockquote></div>`
+    `<blockquote class="gmail_quote" style="${QUOTE_STYLE}">${body}</blockquote></div>`
   )
 }
 

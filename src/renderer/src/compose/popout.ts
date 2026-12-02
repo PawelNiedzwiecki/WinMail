@@ -1,4 +1,5 @@
 import type { MessageDetail, MessageSummary, QueuedSend, ScheduledInfo, Settings } from '@shared/types'
+import type { QuoteSelection } from './selection'
 import type { ComposeSession, ReplyMode } from './sessions'
 
 /** This page is a pop-out compose window: one card, no mailbox. */
@@ -25,4 +26,12 @@ export type PopoutMessage =
   | { type: 'discarded'; session: ComposeSession }
   | { type: 'settings'; settings: Settings }
   /** From a message window: reply to, reply all or forward its message. */
-  | { type: 'reply'; mode: ReplyMode; summary: MessageSummary; detail: MessageDetail | null; allowRemote: boolean }
+  | {
+      type: 'reply'
+      mode: ReplyMode
+      summary: MessageSummary
+      detail: MessageDetail | null
+      allowRemote: boolean
+      /** Text selected in the message window, to quote only that. */
+      selection?: QuoteSelection | null
+    }

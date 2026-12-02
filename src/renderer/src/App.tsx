@@ -84,6 +84,7 @@ import {
   stash
 } from './compose/actions'
 import { isKey, KEYS } from './compose/keys'
+import { selectedInMessage } from './compose/selection'
 import { useSessionList, type ReplyMode } from './compose/sessions'
 import { AddAccount } from './components/AddAccount'
 import { SettingsWindow, type SettingsTab } from './components/SettingsWindow'
@@ -1601,7 +1602,9 @@ export default function App() {
     if (!msg) return
     if (isDraftsBox(msg)) return void openFromDrafts(msg)
     const d = detail && detail.key === msg.key ? detail : null
-    void composeReply(mode, msg, d, settings.loadRemoteContent || remoteKeys.has(msg.key))
+    // Text selected in the message is all a reply quotes.
+    const selection = mode === 'forward' ? null : selectedInMessage(msg.key)
+    void composeReply(mode, msg, d, settings.loadRemoteContent || remoteKeys.has(msg.key), undefined, selection)
   }
 
   const src = (sel: Selection) =>

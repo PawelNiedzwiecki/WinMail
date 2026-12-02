@@ -23,6 +23,7 @@ import { forwardBlock, isForwardBlock, replyQuote, replyRecipients, splitDraft, 
 import { IS_POPOUT, type PopoutMessage, type PopoutPayload } from './popout'
 import { formatWhen } from './schedule'
 import { sanitizeHtml, textToHtml } from './sanitize'
+import type { QuoteSelection } from './selection'
 import {
   allSessions,
   editorOf,
@@ -407,7 +408,13 @@ export function canReplyAll(summary: MessageSummary, detail: MessageDetail | nul
   return all.to.length + all.cc.length > one.to.length + one.cc.length
 }
 
-function replyParts(mode: ReplyMode, summary: MessageSummary, detail: MessageDetail | null, allowRemote: boolean) {
+function replyParts(
+  mode: ReplyMode,
+  summary: MessageSummary,
+  detail: MessageDetail | null,
+  allowRemote: boolean,
+  selection?: QuoteSelection
+) {
   const recipients =
     mode === 'forward' ? { to: [], cc: [] } : replyRecipients(mode, summary, detail, ownAddresses())
   const refs = detail ? [...detail.references, ...(detail.messageId ? [detail.messageId] : [])] : summary.parents ?? []
@@ -415,20 +422,24 @@ function replyParts(mode: ReplyMode, summary: MessageSummary, detail: MessageDet
     ...recipients,
     showCc: recipients.cc.length > 0,
     subject: subjectFor(mode, summary.subject),
-    quote: mode === 'forward' ? null : replyQuote(summary, detail, allowRemote),
+    quote: mode === 'forward' ? null : replyQuote(summary, detail, allowRemote, selection),
     forward: mode === 'forward' ? forwardBlock(summary, detail, allowRemote) : '',
     inReplyTo: mode === 'forward' ? undefined : (detail?.messageId ?? summary.messageId ?? undefined),
     references: mode === 'forward' ? undefined : refs.length ? refs : undefined
   }
 }
 
-/** Opens a reply, reply all or forward of a message, or brings back the one already open for it. */
+/**
+ * Opens a reply, reply all or forward of a message, or brings back the one already open for it. A reply with
+ * `selection` (text selected in the message) quotes only that; a forward always carries the whole message.
+ */
 export async function reply(
   mode: ReplyMode,
   summary: MessageSummary,
   detail: MessageDetail | null,
   allowRemote: boolean,
-  host: ComposeSession['host'] = REPLY_HOST
+  host: ComposeSession['host'] = REPLY_HOST,
+  selection?: QuoteSelection | null
 ): Promise<string | null> {
   const existing = allSessions().find((s) => s.reply?.key === summary.key && !s.hidden)
   if (existing) {
@@ -443,7 +454,8 @@ export async function reply(
   const src = detail ?? (await api.getMessage(summary.accountId, summary.mailbox, summary.uid, summary.uidValidity).catch(() => null))
   const accountId = env.accounts.some((a) => a.id === summary.accountId) ? summary.accountId : env.defaultAccountId()
   if (!accountId) return null
-  const parts = replyParts(mode, summary, src, allowRemote)
+  const quoted = selection ?? undefined
+  const parts = replyParts(mode, summary, src, allowRemote, quoted)
   const plain = env.settings.composeFormat === 'plain'
   const start = startBody(accountId, plain, false)
   const s = blank(accountId, {
@@ -458,7 +470,7 @@ export async function reply(
     quote: parts.quote,
     inReplyTo: parts.inReplyTo,
     references: parts.references,
-    reply: { key: summary.key, mode, summary, detail: src, allowRemote },
+    reply: { key: summary.key, mode, summary, detail: src, allowRemote, selection: quoted },
     focus: mode === 'forward' ? 'to' : 'body'
   })
   putSession(s)
@@ -508,9 +520,9 @@ export function switchReplyMode(id: string, mode: ReplyMode): void {
   flush(id)
   const s = getSession(id)
   if (!s?.reply || s.reply.mode === mode) return
-  const { summary, detail, allowRemote } = s.reply
-  const parts = replyParts(mode, summary, detail, allowRemote)
-  const old = replyParts(s.reply.mode, summary, detail, allowRemote)
+  const { summary, detail, allowRemote, selection } = s.reply
+  const parts = replyParts(mode, summary, detail, allowRemote, selection)
+  const old = replyParts(s.reply.mode, summary, detail, allowRemote, selection)
   const { to, cc } = switchedRecipients(s, old, parts)
   const root = editorOf(id)?.root()
   let body = s.body
@@ -1098,7 +1110,7 @@ export function startPopoutEvents(): () => void {
  */
 async function replyInWindow(m: Extract<PopoutMessage, { type: 'reply' }>): Promise<void> {
   const open = allSessions().some((s) => s.reply?.key === m.summary.key && !s.hidden)
-  const id = await reply(m.mode, m.summary, m.detail, m.allowRemote, 'docked')
+  const id = await reply(m.mode, m.summary, m.detail, m.allowRemote, 'docked', m.selection)
   if (id && !open) await openInWindow(id)
 }
 

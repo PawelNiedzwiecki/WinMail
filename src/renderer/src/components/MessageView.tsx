@@ -336,13 +336,14 @@ export function MessageView({
         {detail &&
           shield &&
           (shield.html !== null ? (
-            <div className={`msg-body-html ${dark ? 'is-dark' : ''}`}>
+            <div className={`msg-body-html ${dark ? 'is-dark' : ''}`} data-quote-key={summary.key}>
               <HtmlBody html={shield.html} allowRemote={allowRemote} dark={dark} />
             </div>
           ) : (
             // Plain text follows the app unless the setting asks for the other look.
             <article
               className={`msg-body ${dark === appDark ? '' : `msg-body-card ${dark ? 'is-dark' : 'is-light'}`}`}
+              data-quote-key={summary.key}
             >
               <LinkifiedText parts={shield.parts ?? []} />
             </article>
