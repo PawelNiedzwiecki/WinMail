@@ -2395,6 +2395,7 @@ export default function App() {
             <MessageList
               previewLines={settings.listPreviewLines || 2}
               density={settings.listDensity}
+              avatars={settings.listAvatars}
               title={title}
               subtitle={subtitle}
               messages={rows}
