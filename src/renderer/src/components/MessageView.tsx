@@ -12,7 +12,8 @@ import {
   Sparkles,
   X,
   Layers,
-  Tag
+  Tag,
+  ChevronDown
 } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import { Fragment, useEffect, useMemo, useState } from 'react'
@@ -26,6 +27,7 @@ import type {
   Unsubscribe
 } from '@shared/types'
 import { markedTitle, type TextPart } from '@shared/trackers'
+import { domainAllowable, domainOf, remoteAllowedBy } from '@shared/remoteContent'
 import { LabelChips } from './LabelChips'
 import { api } from '../api'
 import { Collapse } from './Collapse'
@@ -57,6 +59,10 @@ interface Props {
   /** Remote images may load: the setting, or this message's "Load Remote Content". */
   allowRemote: boolean
   onAllowRemote: () => void
+  /** Senders and domains whose remote content always loads (Settings > General > Privacy). */
+  remoteAllowed?: string[]
+  /** "Always load from …": remembers an address or a domain. Without it the banner offers only this message. */
+  onAlwaysAllowRemote?: (entry: string) => void
   messageAppearance: MessageAppearance
   onSaveAttachment: (index: number) => void
   /** The reply open under this message, if any. */
@@ -97,6 +103,8 @@ export function MessageView({
   error,
   allowRemote,
   onAllowRemote,
+  remoteAllowed = [],
+  onAlwaysAllowRemote,
   messageAppearance,
   onSaveAttachment,
   inlineReplyId,
@@ -120,6 +128,7 @@ export function MessageView({
   const appDark = usePrefersDark()
   const dark = messageAppearance === 'app' ? appDark : messageAppearance === 'dark'
   const [more, setMore] = useState<{ x: number; y: number } | null>(null)
+  const [alwaysMenu, setAlwaysMenu] = useState<{ x: number; y: number } | null>(null)
   // The list banner stays closed for the message it was dismissed (or unsubscribed) on.
   const [listHidden, setListHidden] = useState<string | null>(null)
   const [confirmUnsub, setConfirmUnsub] = useState(false)
@@ -156,7 +165,13 @@ export function MessageView({
         {thread && thread.length > 0 && (
           <div className="thread">
             {thread.map((t) => (
-              <ThreadItem key={t.key} m={t} allowRemote={allowRemote} dark={dark} appDark={appDark} />
+              <ThreadItem
+                key={t.key}
+                m={t}
+                allowRemote={allowRemote || !!remoteAllowedBy(t.from.email, remoteAllowed)}
+                dark={dark}
+                appDark={appDark}
+              />
             ))}
           </div>
         )}
@@ -305,8 +320,33 @@ export function MessageView({
             <button className="btn btn-small" onClick={onAllowRemote}>
               Load Content
             </button>
+            {onAlwaysAllowRemote && m.from.email.includes('@') && (
+              <button
+                className="btn btn-small"
+                aria-haspopup="menu"
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setAlwaysMenu({ x: r.right - 240, y: r.bottom + 4 })
+                }}
+              >
+                Always <ChevronDown size={12} />
+              </button>
+            )}
           </div>
         </Collapse>
+        {alwaysMenu && onAlwaysAllowRemote && (
+          <ContextMenu
+            x={alwaysMenu.x}
+            y={alwaysMenu.y}
+            onClose={() => setAlwaysMenu(null)}
+            items={[
+              { label: `Always load from ${m.from.email.toLowerCase()}`, onSelect: () => onAlwaysAllowRemote(m.from.email) },
+              ...(domainAllowable(m.from.email)
+                ? [{ label: `Always load from anyone at ${domainOf(m.from.email)}`, onSelect: () => onAlwaysAllowRemote(domainOf(m.from.email)) }]
+                : [])
+            ]}
+          />
+        )}
 
         {detail?.invite && onAnswerInvite && onOpenInvite && (
           <InviteCard invite={detail.invite} onAnswer={onAnswerInvite} onOpen={onOpenInvite} />

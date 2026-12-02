@@ -759,11 +759,11 @@ export class MailCache {
   }
 
   /**
-   * A message opened before, with the flags it has now. `wasSeen` is false when it is still unread on the server
-   * as far as is known (it was opened, then marked unread again).
+   * A message opened before, with the flags it has now. Opening a message no longer marks it read on its own
+   * (Settings > General > Mark as read), so `seen` is the flag as far as is known.
    */
-  body(a: string, p: string, uid: number): { detail: MessageDetail; uidValidity: string; wasSeen: boolean } | null {
-    return this.guard<{ detail: MessageDetail; uidValidity: string; wasSeen: boolean } | null>(null, false, () => {
+  body(a: string, p: string, uid: number): { detail: MessageDetail; uidValidity: string } | null {
+    return this.guard<{ detail: MessageDetail; uidValidity: string } | null>(null, false, () => {
       const b = this.get<{ detail: string; uid_validity: string | null }>(
         `SELECT b.detail, f.uid_validity FROM bodies b JOIN folders f ON f.account_id = b.account_id AND f.path = b.path
          WHERE b.account_id = ? AND b.path = ? AND b.uid = ?`,
@@ -781,11 +781,11 @@ export class MailCache {
       const detail = JSON.parse(b.detail) as MessageDetail
       detail.uidValidity = b.uid_validity
       if (m) {
-        detail.seen = true
+        detail.seen = !!m.seen
         detail.flagged = !!m.flagged
         detail.labels = MailCache.labelsOf(m.labels) ?? detail.labels
       }
-      return { detail, uidValidity: b.uid_validity, wasSeen: m ? !!m.seen : true }
+      return { detail, uidValidity: b.uid_validity }
     })
   }
 

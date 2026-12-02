@@ -546,6 +546,8 @@ export type NotifyFilter = 'all' | 'primary' | 'people'
 
 /** How much of a message its notification shows. */
 export type NotifyPreview = 'full' | 'sender' | 'none'
+/** When a message shown in the reading pane or its own window is marked read. */
+export type MarkReadMode = 'shown' | 'delay' | 'manual'
 
 export interface Settings {
   /** Lines of message text shown under the subject in the list; 0 shows the title only. */
@@ -554,6 +556,9 @@ export interface Settings {
   /** 0 = manual only */
   checkIntervalMin: number
   loadRemoteContent: boolean
+  /** Senders (an address) and domains whose remote content always loads, newest first. See remoteContent.ts. */
+  remoteContentAllowed: string[]
+  markRead: MarkReadMode
   appearance: Appearance
   messageAppearance: MessageAppearance
   /** Seconds a sent message can still be undone; 0 sends at once. */
@@ -613,6 +618,8 @@ export const DEFAULT_SETTINGS: Settings = {
   listDensity: 'comfortable',
   checkIntervalMin: 5,
   loadRemoteContent: false,
+  remoteContentAllowed: [],
+  markRead: 'shown',
   appearance: 'system',
   messageAppearance: 'light',
   undoSendSec: 10,

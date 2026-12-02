@@ -783,9 +783,8 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
     },
     async getMessage(id, mailbox, u) {
       await sleep(60)
-      const m = find(id, mailbox, u)
-      m.seen = true
-      return structuredClone(m)
+      // Like the real one, reading a body does not mark it read.
+      return structuredClone(find(id, mailbox, u))
     },
     async getSource(id, mailbox, u) {
       const m = find(id, mailbox, u)
