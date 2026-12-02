@@ -30,6 +30,8 @@ export const KEYS = {
   replyAll: { key: 'r', ctrl: true, shift: true },
   forward: { key: 'f', ctrl: true, shift: true },
   search: { key: 'f', ctrl: true },
+  markRead: { key: 'q', ctrl: true },
+  markUnread: { key: 'u', ctrl: true },
   // Inside a compose card or inline reply
   send: { key: 'Enter', ctrl: true },
   sendArchive: { key: 'Enter', ctrl: true, shift: true },

@@ -1,6 +1,6 @@
 import { Flag, Paperclip } from 'lucide-react'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type UIEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type UIEvent } from 'react'
 import type { AccountLabels, LabelInfo, ListDensity, MessageSummary } from '@shared/types'
 import { LabelChips, labelsFor } from './LabelChips'
 import { formatListDate } from '../format'
@@ -73,9 +73,12 @@ interface Props {
 }
 
 export function MessageList(p: Props) {
+  const listId = useId()
   const unread = p.messages.filter((m) => !m.seen).length
   const showSkeleton = p.loading && (p.messages.length === 0 || !!p.switching)
   const selectedRef = useRef<HTMLButtonElement>(null)
+  const activeIndex = p.selectedKey ? p.messages.findIndex((m) => m.key === p.selectedKey) : -1
+  const activeRowId = activeIndex >= 0 ? `${listId}-row-${activeIndex}` : undefined
   const reduceMotion = useReduceMotion()
   const shownView = useRef(p.view)
   // A remembered list coming back swaps its rows in at once too, so the restored scroll lands on full-height rows.
@@ -143,18 +146,43 @@ export function MessageList(p: Props) {
       </header>
       {p.tabs}
       {p.error}
-      <div ref={scrollRef} className="list-scroll" role="listbox" aria-multiselectable tabIndex={-1} onScroll={onScroll}>
+      <div
+        ref={scrollRef}
+        className="list-scroll"
+        role="listbox"
+        aria-label={p.title || 'Messages'}
+        aria-multiselectable
+        aria-activedescendant={activeRowId}
+        tabIndex={0}
+        onScroll={onScroll}
+      >
         {showSkeleton && <ListSkeleton previewLines={p.previewLines} />}
         {!p.loading && p.messages.length === 0 && !p.error && (
           <div className="list-empty">{p.unreadOnly ? 'No unread messages' : 'No messages'}</div>
         )}
         {!showSkeleton && (
           <AnimatePresence initial={false} custom={instant} onExitComplete={onExitComplete}>
-            {p.messages.map((m) => {
+            {p.messages.map((m, i) => {
               const selected = m.key === p.selectedKey || !!p.checkedKeys?.has(m.key)
               const count = p.threadCounts?.get(m.key)
+              const isDraft = !!p.draftKeys?.has(m.key)
+              const dateLabel = formatListDate(m.date)
+              const sender = m.from.name || m.from.email
+              const accessibleName = [
+                !m.seen ? 'Unread' : '',
+                m.flagged ? 'flagged' : '',
+                isDraft ? 'Draft' : '',
+                sender,
+                count && count > 1 ? `${count} messages` : '',
+                m.subject || '(no subject)',
+                m.hasAttachments ? 'has attachment' : '',
+                dateLabel
+              ]
+                .filter(Boolean)
+                .join(', ')
               return (
                 <motion.button
+                  id={`${listId}-row-${i}`}
                   key={m.key}
                   ref={m.key === p.selectedKey ? selectedRef : undefined}
                   // Padding isn't animated on the way in, so the measured 'auto' height is exact.
@@ -166,6 +194,7 @@ export function MessageList(p: Props) {
                   style={{ overflow: 'hidden' }}
                   role="option"
                   aria-selected={selected}
+                  aria-label={accessibleName}
                   className={`row ${selected ? 'is-selected' : ''} ${m.seen ? '' : 'is-unread'}`}
                   onClick={(e) => p.onSelect(m.key, { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })}
                   onDoubleClick={() => p.onOpen?.(m.key)}
@@ -177,17 +206,17 @@ export function MessageList(p: Props) {
                   }}
                 >
                   <div className="row-gutter">
-                    {!m.seen && <span className="unread-dot" />}
-                    {m.flagged && <Flag size={11} className="row-flag" fill="currentColor" />}
+                    {!m.seen && <span className="unread-dot" aria-label="Unread" />}
+                    {m.flagged && <Flag size={11} className="row-flag" fill="currentColor" aria-label="Flagged" />}
                   </div>
                   <div className="row-main">
                     <div className="row-top">
                       <span className="row-from">
-                        {m.from.name || m.from.email}
+                        {sender}
                         {count ? <span className="row-count">{count}</span> : null}
-                        {p.draftKeys?.has(m.key) && <span className="row-draft">Draft</span>}
+                        {isDraft && <span className="row-draft" aria-label="Draft">Draft</span>}
                       </span>
-                      <span className="row-date">{formatListDate(m.date)}</span>
+                      <span className="row-date">{dateLabel}</span>
                     </div>
                     <div className="row-subject">
                       <span className="row-subject-text">{m.subject}</span>
@@ -199,7 +228,7 @@ export function MessageList(p: Props) {
                           onOpen={p.onOpenLabel && ((l) => p.onOpenLabel!(m.accountId, l))}
                         />
                       )}
-                      {m.hasAttachments ? <Paperclip size={11} className="row-clip" /> : null}
+                      {m.hasAttachments ? <Paperclip size={11} className="row-clip" aria-label="Has attachment" /> : null}
                       {p.accountLabels && <span className="row-account">{p.accountLabels[m.accountId]}</span>}
                     </div>
                     {p.previewLines > 0 && <div className="row-preview">{m.preview}</div>}

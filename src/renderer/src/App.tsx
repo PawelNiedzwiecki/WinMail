@@ -1944,11 +1944,13 @@ export default function App() {
       {
         label: allSeen ? 'Mark as Unread' : 'Mark as Read',
         icon: allSeen ? <Mail size={14} /> : <MailOpen size={14} />,
+        shortcut: settings.gmailShortcuts ? (allSeen ? 'Shift+U' : 'Shift+I') : allSeen ? 'Ctrl+U' : 'Ctrl+Q',
         onSelect: () => setFlagsMany(items, { seen: !allSeen })
       },
       {
         label: anyFlagged ? 'Unflag' : 'Flag',
         icon: <Flag size={14} />,
+        shortcut: settings.gmailShortcuts ? 'S' : 'Ins',
         onSelect: () => setFlagsMany(items, { flagged: !anyFlagged })
       },
       'separator',
@@ -1959,10 +1961,20 @@ export default function App() {
               ? { label: 'Not Junk', icon: <ShieldCheck size={14} />, onSelect: () => moveMessages(items, 'inbox') }
               : { label: 'Move to Inbox', icon: <Inbox size={14} />, onSelect: () => moveMessages(items, 'inbox') }
           ]),
-      ...(archived ? [] : [{ label: 'Archive', icon: <Archive size={14} />, onSelect: () => moveMessages(items, 'archive') }]),
+      ...(archived
+        ? []
+        : [
+            {
+              label: 'Archive',
+              icon: <Archive size={14} />,
+              shortcut: settings.gmailShortcuts ? 'E' : 'Backspace',
+              onSelect: () => moveMessages(items, 'archive')
+            }
+          ]),
       {
         label: 'Move to…',
         icon: <FolderInput size={14} />,
+        shortcut: settings.gmailShortcuts ? 'V' : undefined,
         disabled: !oneAccount(items),
         onSelect: () => askMove(items)
       },
@@ -1977,9 +1989,23 @@ export default function App() {
             }
           ]
         : []),
-      { label: 'Snooze…', icon: <AlarmClock size={14} />, onSelect: () => askSnooze(items) },
-      ...(inJunk ? [] : [{ label: 'Move to Junk', icon: <ShieldAlert size={14} />, onSelect: () => moveMessages(items, 'junk') }]),
-      { label: 'Delete', icon: <Trash2 size={14} />, shortcut: 'Del', danger: true, onSelect: () => askTrash(items) },
+      {
+        label: 'Snooze…',
+        icon: <AlarmClock size={14} />,
+        shortcut: settings.gmailShortcuts ? 'B' : undefined,
+        onSelect: () => askSnooze(items)
+      },
+      ...(inJunk
+        ? []
+        : [
+            {
+              label: 'Move to Junk',
+              icon: <ShieldAlert size={14} />,
+              shortcut: settings.gmailShortcuts ? '!' : undefined,
+              onSelect: () => moveMessages(items, 'junk')
+            }
+          ]),
+      { label: 'Delete', icon: <Trash2 size={14} />, shortcut: settings.gmailShortcuts ? '#' : 'Del', danger: true, onSelect: () => askTrash(items) },
       ...(single && vipItem(m).length + newsletterItems(m).length
         ? (['separator', ...vipItem(m), ...newsletterItems(m)] as MenuItem[])
         : [])
@@ -2068,12 +2094,18 @@ export default function App() {
   // ---------- Keyboard ----------
 
   useEffect(() => {
+    const focusSearch = () => {
+      const el = document.getElementById('search') as HTMLInputElement | null
+      el?.focus()
+      el?.select()
+    }
     const onKey = (e: KeyboardEvent) => {
       if (adding || settingsTab || dialog || e.defaultPrevented) return
       const t = e.target as HTMLElement
       // Portals of a card (menus, pickers) count as the card, so their keys never reach the list.
       const inCompose = !!t.closest?.('.compose, [data-compose], [data-compose-popup]')
       const typing = inCompose || t.isContentEditable || !!t.closest?.('input, textarea, select')
+      const onControl = !!t.closest?.('button:not(.row), a[href]')
       if (isKey(e, KEYS.settings)) {
         e.preventDefault()
         setSettingsTab(lastSettingsTab.current)
@@ -2083,6 +2115,9 @@ export default function App() {
       } else if (isKey(e, KEYS.nextCompose)) {
         e.preventDefault()
         focusNext()
+      } else if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        e.preventDefault()
+        if (enabled.length) void refresh(false)
       } else if (inCompose) {
         return // the card handles its own keys, including Ctrl+Shift+F (From) and Ctrl+R
       } else if (isKey(e, KEYS.replyAll)) {
@@ -2094,9 +2129,15 @@ export default function App() {
       } else if (isKey(e, KEYS.forward)) {
         e.preventDefault()
         respond('forward')
+      } else if (isKey(e, KEYS.markRead)) {
+        e.preventDefault()
+        setFlagsMany(targets(), { seen: true })
+      } else if (isKey(e, KEYS.markUnread)) {
+        e.preventDefault()
+        setFlagsMany(targets(), { seen: false })
       } else if (isKey(e, KEYS.search)) {
         e.preventDefault()
-        document.getElementById('search')?.focus()
+        focusSearch()
       } else if (typing) {
         return
       } else if (isKey(e, { key: 'z', ctrl: true })) {
@@ -2105,13 +2146,34 @@ export default function App() {
           e.preventDefault()
           lastUndo.current()
         }
-      } else if (e.key === 'Enter' && selected && isDraftsBox(selected)) {
+      } else if (e.key === 'Enter' && selected && !onControl) {
         e.preventDefault()
-        void openFromDrafts(selected)
+        if (isDraftsBox(selected)) void openFromDrafts(selected)
+        else api.openMessageWindow(selected).catch(showError)
+      } else if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && !onControl) {
+        const viewer = document.querySelector('.viewer-scroll')
+        if (viewer) {
+          e.preventDefault()
+          const stepPx = Math.max(80, viewer.clientHeight - 48)
+          viewer.scrollBy({ top: e.shiftKey ? -stepPx : stepPx, behavior: 'smooth' })
+        }
+      } else if (e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        e.preventDefault()
+        moveMessages(targets(), 'archive')
+      } else if (e.key === 'Insert' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        e.preventDefault()
+        toggleFlag()
+      } else if ((e.key === 'F1' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) || (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+        e.preventDefault()
+        setSettingsTab('shortcuts')
       } else if (e.key === 'Delete') {
         askTrash()
-      } else if (e.key === 'Escape' && checked.size > 0) {
-        setChecked(new Set())
+      } else if (e.key === 'Escape') {
+        if (checked.size > 0) setChecked(new Set())
+        else if (query || aiMode) {
+          setQuery('')
+          if (aiMode) switchAiMode(false)
+        }
       } else if (isKey(e, { key: 'a', ctrl: true })) {
         e.preventDefault()
         if (rows.length > 1) setChecked(new Set(rows.map((m) => m.key)))
@@ -2119,12 +2181,28 @@ export default function App() {
       } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
         step(e.key === 'ArrowDown' ? 1 : -1, e.shiftKey)
+      } else if (e.key === 'PageDown' || e.key === 'PageUp') {
+        e.preventDefault()
+        const listEl = document.querySelector('.list-scroll')
+        const rowEl = listEl?.querySelector('.row')
+        const pageRows =
+          listEl && rowEl && rowEl.clientHeight > 0
+            ? Math.max(1, Math.floor(listEl.clientHeight / rowEl.clientHeight))
+            : 10
+        step((e.key === 'PageDown' ? 1 : -1) * pageRows, e.shiftKey)
+      } else if (e.key === 'Home' || e.key === 'End') {
+        const target = e.key === 'Home' ? rows[0] : rows[rows.length - 1]
+        if (target) {
+          e.preventDefault()
+          if (e.shiftKey) onSelectRow(target.key, { toggle: false, range: true })
+          else onSelectRow(target.key)
+        }
       } else if (settings.gmailShortcuts) {
         gmailKey(e)
       }
     }
-    /** Moves the selection one row; with Shift, extends the selection instead. */
-    const step = (dir: 1 | -1, extend = false, keepMarks = false) => {
+    /** Moves the selection by `dir` rows; with Shift, extends the selection instead. */
+    const step = (dir: number, extend = false, keepMarks = false) => {
       const idx = rows.findIndex((m) => m.key === selectedKey)
       const next = rows[idx < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, idx + dir))]
       if (!next) return
@@ -2163,7 +2241,7 @@ export default function App() {
       else if (isKey(e, { key: 'l' })) run(() => askLabels())
       else if (isKey(e, { key: 'z' })) run(() => lastUndo.current?.())
       else if (isKey(e, { key: 'c' })) run(newMessage)
-      else if (isKey(e, { code: 'Slash' })) run(() => document.getElementById('search')?.focus())
+      else if (isKey(e, { code: 'Slash' })) run(focusSearch)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -2393,6 +2471,8 @@ export default function App() {
               hasSelection={!!selected || multi}
               count={multi ? checked.size : 0}
               selectionRead={targets().every((m) => m.seen)}
+              selectionFlagged={targets().some((m) => m.flagged)}
+              gmailShortcuts={settings.gmailShortcuts}
               canMove={oneAccount(targets())}
               folder={barFolder}
               canArchive={!barTargets.length || !barTargets.every((m) => stays(m, 'archive'))}

@@ -25,6 +25,8 @@ interface Props {
   /** Number of messages acted on when more than one is checked. */
   count: number
   selectionRead: boolean
+  selectionFlagged?: boolean
+  gmailShortcuts?: boolean
   /** Move to… needs all selected messages in one account. */
   canMove: boolean
   /** The folder the selection is in: Archive, All Mail, Snoozed and Bin lead with Move to Inbox; Junk offers Not Junk. */
@@ -89,6 +91,8 @@ export function ActionBar(p: Props) {
     return () => ro.disconnect()
   }, [])
 
+  const g = !!p.gmailShortcuts
+  const hint = (base: string, gmail?: string) => (gmail && g ? `${base}, ${gmail}` : base)
   const inJunk = p.folder === 'junk'
   const actions: Action[] = [
     ...(inJunk
@@ -99,30 +103,30 @@ export function ActionBar(p: Props) {
       : []),
     ...(p.canArchive === false
       ? []
-      : [{ id: 'archive', group: 0, hideOrder: 3, title: 'Archive', label: 'Archive', icon: <Archive size={ICON} />, disabled: d, run: p.onArchive }]),
-    { id: 'trash', group: 0, hideOrder: 2, title: 'Delete (Del)', label: 'Delete', icon: <Trash2 size={ICON} />, disabled: d, danger: true, run: p.onTrash },
-    { id: 'snooze', group: 0, hideOrder: 8, title: 'Snooze', label: 'Snooze', icon: <AlarmClock size={ICON} />, disabled: d, run: p.onSnooze },
-    { id: 'reply', group: 1, hideOrder: 1, title: 'Reply (Ctrl+R)', label: 'Reply', icon: <Reply size={ICON} />, disabled: d, run: p.onReply },
-    { id: 'replyAll', group: 1, hideOrder: 5, title: 'Reply All (Ctrl+Shift+R)', label: 'Reply All', icon: <ReplyAll size={ICON} />, disabled: d, run: p.onReplyAll },
-    { id: 'forward', group: 1, hideOrder: 4, title: 'Forward (Ctrl+Shift+F)', label: 'Forward', icon: <Forward size={ICON} />, disabled: d, run: p.onForward },
-    { id: 'flag', group: 2, hideOrder: 6, title: 'Flag', label: 'Flag', icon: <Flag size={ICON} />, disabled: d, run: p.onFlag },
+      : [{ id: 'archive', group: 0, hideOrder: 3, title: `Archive (${hint('Backspace', 'E')})`, label: 'Archive', icon: <Archive size={ICON} />, disabled: d, run: p.onArchive }]),
+    { id: 'trash', group: 0, hideOrder: 2, title: `Delete (${hint('Del', '#')})`, label: 'Delete', icon: <Trash2 size={ICON} />, disabled: d, danger: true, run: p.onTrash },
+    { id: 'snooze', group: 0, hideOrder: 8, title: g ? 'Snooze (B)' : 'Snooze', label: 'Snooze', icon: <AlarmClock size={ICON} />, disabled: d, run: p.onSnooze },
+    { id: 'reply', group: 1, hideOrder: 1, title: `Reply (${hint('Ctrl+R', 'R')})`, label: 'Reply', icon: <Reply size={ICON} />, disabled: d, run: p.onReply },
+    { id: 'replyAll', group: 1, hideOrder: 5, title: `Reply All (${hint('Ctrl+Shift+R', 'A')})`, label: 'Reply All', icon: <ReplyAll size={ICON} />, disabled: d, run: p.onReplyAll },
+    { id: 'forward', group: 1, hideOrder: 4, title: `Forward (${hint('Ctrl+Shift+F', 'F')})`, label: 'Forward', icon: <Forward size={ICON} />, disabled: d, run: p.onForward },
+    { id: 'flag', group: 2, hideOrder: 6, title: `${p.selectionFlagged ? 'Unflag' : 'Flag'} (${hint('Ins', 'S')})`, label: p.selectionFlagged ? 'Unflag' : 'Flag', icon: <Flag size={ICON} />, disabled: d, run: p.onFlag },
     {
       id: 'read',
       group: 2,
       hideOrder: 7,
-      title: p.selectionRead ? 'Mark as Unread' : 'Mark as Read',
+      title: p.selectionRead ? `Mark as Unread (${hint('Ctrl+U', 'Shift+U')})` : `Mark as Read (${hint('Ctrl+Q', 'Shift+I')})`,
       label: p.selectionRead ? 'Mark as Unread' : 'Mark as Read',
       icon: p.selectionRead ? <Mail size={ICON} /> : <MailOpen size={ICON} />,
       disabled: d,
       run: p.onToggleRead
     },
-    { id: 'move', group: 2, hideOrder: 9, title: 'Move to…', label: 'Move to…', icon: <FolderInput size={ICON} />, disabled: d || !p.canMove, run: p.onMove },
+    { id: 'move', group: 2, hideOrder: 9, title: g ? 'Move to… (V)' : 'Move to…', label: 'Move to…', icon: <FolderInput size={ICON} />, disabled: d || !p.canMove, run: p.onMove },
     ...(p.onLabels
-      ? [{ id: 'labels', group: 2, hideOrder: 8.5, title: 'Labels…', label: 'Labels…', icon: <Tag size={ICON} />, disabled: d || !p.canLabel, run: p.onLabels }]
+      ? [{ id: 'labels', group: 2, hideOrder: 8.5, title: g ? 'Labels… (L)' : 'Labels…', label: 'Labels…', icon: <Tag size={ICON} />, disabled: d || !p.canLabel, run: p.onLabels }]
       : []),
     ...(inJunk
       ? []
-      : [{ id: 'junk', group: 3, hideOrder: 10, title: 'Move to Junk', label: 'Move to Junk', icon: <ShieldAlert size={ICON} />, disabled: d, run: p.onJunk }])
+      : [{ id: 'junk', group: 3, hideOrder: 10, title: g ? 'Move to Junk (!)' : 'Move to Junk', label: 'Move to Junk', icon: <ShieldAlert size={ICON} />, disabled: d, run: p.onJunk }])
   ]
 
   // Hide actions (least important first) until what's left fits next to the "…" button.
