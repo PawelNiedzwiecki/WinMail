@@ -1,7 +1,7 @@
 import { getProvider } from '@shared/providers'
 import type { Account } from '@shared/types'
 import { chipLabel } from './addresses'
-import type { ComposeSession, Confirm } from './sessions'
+import type { ComposeAttachment, ComposeSession, Confirm } from './sessions'
 
 const FIELD_NAME = { to: 'To', cc: 'Cc', bcc: 'Bcc' } as const
 const MB = 1024 * 1024
@@ -27,11 +27,27 @@ export function blockingProblem(s: ComposeSession, account: Account): string | n
   const provider = getProvider(account.provider)
   const blocked = s.attachments.find((a) => isBlocked(a.filename, account))
   if (blocked) return `${provider.name} doesn't allow sending ${blocked.filename}. Remove it or put it in a cloud folder.`
-  const total = s.attachments.reduce((sum, a) => sum + a.size, 0)
+  const size = attachmentSize(s.attachments, account)
+  return size?.over ? size.text : null
+}
+
+/**
+ * The running total under the attachment chips, "18.4 of 25 MB"; past the provider's limit it reads as the
+ * problem Send would report. Null with nothing attached.
+ */
+export function attachmentSize(
+  attachments: Pick<ComposeAttachment, 'size' | 'pending'>[],
+  account: Account
+): { text: string; over: boolean } | null {
+  const files = attachments.filter((a) => !a.pending)
+  if (!files.length) return null
+  const provider = getProvider(account.provider)
+  const total = files.reduce((sum, a) => sum + a.size, 0)
+  const mb = (total / MB).toFixed(1)
   if (total > provider.maxAttachmentsMB * MB) {
-    return `Too large to send: ${(total / MB).toFixed(1)} MB of attachments, ${provider.name} allows ${provider.maxAttachmentsMB} MB.`
+    return { over: true, text: `Too large to send: ${mb} MB of attachments, ${provider.name} allows ${provider.maxAttachmentsMB} MB.` }
   }
-  return null
+  return { over: false, text: `${mb} of ${provider.maxAttachmentsMB} MB` }
 }
 
 /** "attached" and friends in a few languages, for the forgotten-attachment check. */

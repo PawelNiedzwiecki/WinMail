@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { answeredThrough, confirmations } from './checks'
+import type { Account } from '@shared/types'
+import { answeredThrough, attachmentSize, confirmations } from './checks'
 import type { ComposeSession } from './sessions'
 
 const session = (over: Partial<ComposeSession> = {}): ComposeSession =>
@@ -38,5 +39,17 @@ describe('confirmations', () => {
   it('treats the questions before an answered one as answered', () => {
     expect(answeredThrough('send-no-attachment')).toEqual(['send-empty', 'send-no-subject', 'send-no-attachment'])
     expect(answeredThrough('send-no-subject')).toEqual(['send-empty', 'send-no-subject'])
+  })
+})
+
+describe('attachmentSize', () => {
+  const gmail = { provider: 'gmail' } as Account
+  const MB = 1024 * 1024
+  it('shows the total against the limit, and the problem once over it', () => {
+    expect(attachmentSize([], gmail)).toBeNull()
+    expect(attachmentSize([{ size: 18.4 * MB }, { size: 5, pending: true }], gmail)).toEqual({ over: false, text: '18.4 of 25 MB' })
+    const over = attachmentSize([{ size: 20 * MB }, { size: 10 * MB }], gmail)!
+    expect(over.over).toBe(true)
+    expect(over.text).toMatch(/^Too large to send: 30\.0 MB of attachments, .* allows 25 MB\.$/)
   })
 })
