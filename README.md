@@ -2,6 +2,14 @@
 
 Apple Mail-style email client for Windows. Electron + React + TypeScript.
 
+## Install
+
+Download [WinMail-Setup.exe](https://github.com/PawelNiedzwiecki/WinMail/releases/latest/download/WinMail-Setup.exe) (always the newest release; older versions are on the [Releases page](https://github.com/PawelNiedzwiecki/WinMail/releases)) and run it.
+
+**"Windows protected your PC".** The installer isn't code-signed yet, so Microsoft Defender SmartScreen warns about it. This is expected for unsigned apps. Click **More info**, then **Run anyway**. Every installer is built by GitHub Actions from this repository.
+
+Builds of the latest `master` that aren't released yet are under **Actions > Build installer > Artifacts**.
+
 ## Run
 
 Requires Node 18+ (Node 22 LTS recommended).
