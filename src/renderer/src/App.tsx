@@ -107,6 +107,7 @@ import { looksOffline, type AccountProblem } from '@shared/errors'
 import { useOnline } from './useOnline'
 import { makeBrief } from '@shared/brief'
 import { markReadDelay } from '@shared/reading'
+import { restorableSelection } from './listPlace'
 import { formatWhen } from './compose/schedule'
 import { groupThreads, type Thread } from './threads'
 import { applyReduceMotion, dur, ease } from './motion'
@@ -243,9 +244,13 @@ function listKeyOf(sel: Selection, list: Account[], cat: GmailCategory | null): 
 
 /**
  * Lists already shown this session, so going back to a folder shows it at once and then
- * checks the server quietly. Kept for the life of the window.
+ * checks the server quietly. Kept for the life of the window, with the message that was selected
+ * and how far the list was scrolled, so going back finds your place.
  */
-const listCache = new Map<string, { messages: MessageSummary[]; hasMore: boolean; limit: number }>()
+const listCache = new Map<
+  string,
+  { messages: MessageSummary[]; hasMore: boolean; limit: number; selectedKey?: string | null; scrollTop?: number }
+>()
 
 /** Opened messages. A message's body never changes on the server, so it only needs fetching once. */
 const detailCache = new Map<string, MessageDetail>()
@@ -350,6 +355,8 @@ export default function App() {
   const [hasMore, setHasMore] = useState(false)
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  /** Scroll the list to `top` when a remembered list is shown again; `n` changes each time. */
+  const [listScroll, setListScroll] = useState<{ n: number; top: number } | null>(null)
   const [detail, setDetail] = useState<MessageDetail | null>(null)
   const [detailError, setDetailError] = useState<string | null>(null)
 
@@ -693,6 +700,13 @@ export default function App() {
     const cached = listCache.get(key)
     if (cached) {
       shownKey.current = key
+      // Back where you were: the same message (unless showing it would mark mail read) and the same scroll.
+      const back = pendingOpen.current
+        ? null
+        : restorableSelection(cached.selectedKey, cached.messages, { markRead: settings.markRead, conversations: settings.conversations })
+      setSelectedKey(back)
+      anchor.current = back
+      setListScroll((r) => ({ n: (r?.n ?? 0) + 1, top: cached.scrollTop ?? 0 }))
       setMessages(cached.messages)
       setHasMore(cached.hasMore)
       setLimit(cached.limit)
@@ -709,8 +723,20 @@ export default function App() {
 
   // Moves, flag changes and refreshes all go through `messages`, so the cache follows them.
   useEffect(() => {
-    if (shownKey.current) listCache.set(shownKey.current, { messages, hasMore, limit })
+    if (shownKey.current) listCache.set(shownKey.current, { ...listCache.get(shownKey.current), messages, hasMore, limit })
   }, [messages, hasMore, limit])
+
+  /** The cache entry of the list on screen while it is the folder's own list (not a search), for remembering your place. */
+  const placeEntry = () => {
+    const k = shownKey.current
+    if (!k || query.trim() || aiSearch || k !== listKeyOf(selection, accounts, category)) return null
+    return listCache.get(k) ?? null
+  }
+  useEffect(() => {
+    const e = placeEntry()
+    if (e) e.selectedKey = selectedKey
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedKey])
 
   // Turning the tabs off must also drop an active category filter.
   useEffect(() => {
@@ -2242,6 +2268,11 @@ export default function App() {
                 )
               }
               view={listView}
+              restoreScroll={listScroll}
+              onScrollTop={(top) => {
+                const e = placeEntry()
+                if (e) e.scrollTop = top
+              }}
               unreadOnly={unreadOnly}
               onUnreadOnly={setUnreadOnly}
               loading={!ready || listLoading || (!!aiSearch && !searchResults)}
