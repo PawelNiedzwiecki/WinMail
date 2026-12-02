@@ -20,6 +20,7 @@ import {
   Plus,
   Power,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Sun,
@@ -87,7 +88,7 @@ interface PageDef {
 }
 
 const PAGE_DEFS: Record<SettingsTab, PageDef> = {
-  general: { id: 'general', label: 'General', icon: SlidersHorizontal, tile: '#6e6e73', keywords: 'check new mail inbox conversation categories delete bin mark read unread privacy remote images storage cache' },
+  general: { id: 'general', label: 'General', icon: SlidersHorizontal, tile: '#6e6e73', keywords: 'check new mail inbox conversation categories delete bin mark read unread privacy remote images content senders domains storage cache' },
   delivery: { id: 'delivery', label: 'Delivery', icon: Clock, tile: '#0a84ff', keywords: 'batched brief vip hold times' },
   notifications: { id: 'notifications', label: 'Notifications', icon: Bell, tile: '#e5484d', keywords: 'alerts sound quiet hours' },
   labels: { id: 'labels', label: 'Labels', icon: Tag, tile: '#ef6c1a', keywords: 'tags colours folders' },
@@ -330,13 +331,36 @@ function GeneralPage({ settings, onChange }: PageProps) {
         <Item
           icon={ImageIcon}
           title="Load remote images"
-          description="Senders can see when and where you opened a message. You can still load them per message."
+          description="Senders can see when and where you opened a message. You can still load them per message, or always for a sender or domain."
         >
           <Switch
             label="Load remote content in messages"
             checked={settings.loadRemoteContent}
             onChange={(loadRemoteContent) => onChange({ ...settings, loadRemoteContent })}
           />
+        </Item>
+        <Item
+          icon={ShieldCheck}
+          title="Always load from"
+          description="Senders and domains you chose with Always on a message's remote content notice. Known tracking pixels are still removed."
+          stack
+        >
+          <div className="dl-vips">
+            {settings.remoteContentAllowed.length === 0 && <div className="dl-empty">None yet.</div>}
+            {settings.remoteContentAllowed.map((entry) => (
+              <span key={entry} className="dl-vip" title={entry}>
+                <span className="dl-vip-name">{entry}</span>
+                <button
+                  type="button"
+                  className="dl-vip-remove"
+                  aria-label={`Remove ${entry}`}
+                  onClick={() => onChange({ ...settings, remoteContentAllowed: settings.remoteContentAllowed.filter((x) => x !== entry) })}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
         </Item>
       </Group>
 

@@ -107,6 +107,7 @@ import { looksOffline, type AccountProblem } from '@shared/errors'
 import { useOnline } from './useOnline'
 import { makeBrief } from '@shared/brief'
 import { markReadDelay } from '@shared/reading'
+import { addRemoteAllowed, remoteAllowedBy } from '@shared/remoteContent'
 import { restorableSelection } from './listPlace'
 import { UI_KEYS, loadUi, parseBool, parseChoice, parseSelection, saveUi, selectionExists } from './uiState'
 import { formatWhen } from './compose/schedule'
@@ -1067,6 +1068,13 @@ export default function App() {
       : [{ label: `Add ${first} to VIPs`, icon: <UserPlus size={14} />, onSelect: () => toggleVip(m.from) }]
   }
 
+  // A message window may have changed settings ("Always load from …"): read them again when this window comes back.
+  useEffect(() => {
+    const onFocus = () => void api.getSettings().then(setSettings, () => {})
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [])
+
   // Newsletter magazine: Newsletters were moved, or the feature or its sender rules changed.
   useEffect(
     () =>
@@ -1676,7 +1684,7 @@ export default function App() {
     const d = detail && detail.key === msg.key ? detail : null
     // Text selected in the message is all a reply quotes.
     const selection = mode === 'forward' ? null : selectedInMessage(msg.key)
-    void composeReply(mode, msg, d, settings.loadRemoteContent || remoteKeys.has(msg.key), undefined, selection)
+    void composeReply(mode, msg, d, allowRemoteFor(msg), undefined, selection)
   }
 
   const src = (sel: Selection) =>
@@ -1692,7 +1700,14 @@ export default function App() {
     }
   }
 
-  const allowRemoteFor = (m: MessageSummary | null) => settings.loadRemoteContent || (!!m && remoteKeys.has(m.key))
+  const allowRemoteFor = (m: MessageSummary | null) =>
+    settings.loadRemoteContent || (!!m && (remoteKeys.has(m.key) || !!remoteAllowedBy(m.from.email, settings.remoteContentAllowed)))
+
+  /** "Always load from …" on the remote-content banner: kept in settings, listed in Settings > General > Privacy. */
+  const alwaysAllowRemote = (entry: string) => {
+    void updateSettings({ ...settings, remoteContentAllowed: addRemoteAllowed(settings.remoteContentAllowed, entry) })
+    toast(`Remote content from ${entry.toLowerCase()} will always load. Change this in Settings > General.`)
+  }
 
   const answerInvite = async (answer: InviteAnswer) => {
     if (!selected || !detail?.invite) return
@@ -2356,6 +2371,8 @@ export default function App() {
               error={detailError}
               allowRemote={allowRemoteFor(selected)}
               onAllowRemote={() => selected && setRemoteKeys((k) => new Set(k).add(selected.key))}
+              remoteAllowed={settings.remoteContentAllowed}
+              onAlwaysAllowRemote={alwaysAllowRemote}
               messageAppearance={settings.messageAppearance}
               onSaveAttachment={saveAttachment}
               inlineReplyId={inlineReplyId}

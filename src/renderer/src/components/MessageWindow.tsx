@@ -1,6 +1,7 @@
 import { Printer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { markReadDelay } from '@shared/reading'
+import { addRemoteAllowed, remoteAllowedBy } from '@shared/remoteContent'
 import { DEFAULT_SETTINGS, type InviteAnswer, type MessageDetail, type MessageSummary, type Settings } from '@shared/types'
 import { api } from '../api'
 import { setComposeEnv } from '../compose/actions'
@@ -89,7 +90,18 @@ export default function MessageWindowApp() {
   }, [summary])
 
   if (!summary) return null
-  const allowRemote = settings.loadRemoteContent || remoteAllowed
+  const allowRemote = settings.loadRemoteContent || remoteAllowed || !!remoteAllowedBy(summary.from.email, settings.remoteContentAllowed)
+
+  /** "Always load from …": saved over the latest settings, since the main window may have changed them since. */
+  const alwaysAllowRemote = async (entry: string) => {
+    try {
+      const cur = await api.getSettings()
+      setSettings(await api.setSettings({ ...cur, remoteContentAllowed: addRemoteAllowed(cur.remoteContentAllowed, entry) }))
+      toast(`Remote content from ${entry.toLowerCase()} will always load. Change this in Settings > General.`)
+    } catch (e) {
+      toast({ text: errText(e), tone: 'error' })
+    }
+  }
 
   const reply = (mode: ReplyMode) => {
     const selection = mode === 'forward' ? null : selectedInMessage(summary.key)
@@ -145,6 +157,8 @@ export default function MessageWindowApp() {
         error={error}
         allowRemote={allowRemote}
         onAllowRemote={() => setRemoteAllowed(true)}
+        remoteAllowed={settings.remoteContentAllowed}
+        onAlwaysAllowRemote={(entry) => void alwaysAllowRemote(entry)}
         messageAppearance={settings.messageAppearance}
         onSaveAttachment={(i) => void saveAttachment(i)}
         inlineReplyId={null}

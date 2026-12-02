@@ -22,6 +22,7 @@ import {
 import { normaliseOptIns } from '../shared/contentFeatures'
 import type { GoogleClientCredentials } from '../shared/googleClient'
 import { normaliseTimes } from '../shared/delivery'
+import { normaliseRemoteAllowed } from '../shared/remoteContent'
 
 /** A snoozed message, found again by Message-ID when it is due. */
 export interface Snoozed {
@@ -165,6 +166,7 @@ function withDefaults(s: Partial<Settings> | undefined): Settings {
     batchDelivery: s?.batchDelivery === true,
     deliveryTimes: normaliseTimes(s?.deliveryTimes),
     vips: normaliseVips(s?.vips),
+    remoteContentAllowed: normaliseRemoteAllowed(s?.remoteContentAllowed),
     markRead: s?.markRead === 'delay' || s?.markRead === 'manual' ? s.markRead : 'shown',
     brief: s?.brief !== false,
     morningBriefNotify: s?.morningBriefNotify !== false,

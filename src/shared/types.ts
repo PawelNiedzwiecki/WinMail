@@ -554,6 +554,8 @@ export interface Settings {
   /** 0 = manual only */
   checkIntervalMin: number
   loadRemoteContent: boolean
+  /** Senders (an address) and domains whose remote content always loads, newest first. See remoteContent.ts. */
+  remoteContentAllowed: string[]
   markRead: MarkReadMode
   appearance: Appearance
   messageAppearance: MessageAppearance
@@ -614,6 +616,7 @@ export const DEFAULT_SETTINGS: Settings = {
   listDensity: 'comfortable',
   checkIntervalMin: 5,
   loadRemoteContent: false,
+  remoteContentAllowed: [],
   markRead: 'shown',
   appearance: 'system',
   messageAppearance: 'light',
