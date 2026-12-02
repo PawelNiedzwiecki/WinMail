@@ -8,6 +8,7 @@ import {
   ImageIcon,
   Inbox,
   Keyboard,
+  MailOpen,
   MessagesSquare,
   RefreshCw,
   HardDrive,
@@ -19,6 +20,7 @@ import {
   Plus,
   Power,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Sun,
@@ -30,7 +32,7 @@ import {
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Backdrop, panelExit, useModalEscape } from './Backdrop'
-import type { Account, AccountLabels, Appearance, ComposeFormat, ContactsStatus, ListDensity, MessageAppearance, Settings } from '@shared/types'
+import type { Account, AccountLabels, Appearance, ComposeFormat, ContactsStatus, ListDensity, MarkReadMode, MessageAppearance, Settings } from '@shared/types'
 import { CONTENT_FEATURES, CONTENT_FEATURE_IDS } from '@shared/contentFeatures'
 import { getProvider } from '@shared/providers'
 import { api } from '../api'
@@ -86,7 +88,7 @@ interface PageDef {
 }
 
 const PAGE_DEFS: Record<SettingsTab, PageDef> = {
-  general: { id: 'general', label: 'General', icon: SlidersHorizontal, tile: '#6e6e73', keywords: 'check new mail inbox conversation categories delete bin privacy remote images storage cache' },
+  general: { id: 'general', label: 'General', icon: SlidersHorizontal, tile: '#6e6e73', keywords: 'check new mail inbox conversation categories delete bin mark read unread privacy remote images content senders domains storage cache' },
   delivery: { id: 'delivery', label: 'Delivery', icon: Clock, tile: '#0a84ff', keywords: 'batched brief vip hold times' },
   notifications: { id: 'notifications', label: 'Notifications', icon: Bell, tile: '#e5484d', keywords: 'alerts sound quiet hours' },
   labels: { id: 'labels', label: 'Labels', icon: Tag, tile: '#ef6c1a', keywords: 'tags colours folders' },
@@ -97,6 +99,8 @@ const PAGE_DEFS: Record<SettingsTab, PageDef> = {
   ai: { id: 'ai', label: 'Claude', icon: Sparkles, tile: '#d6409f', keywords: 'api key anthropic ai summarise' },
   accounts: { id: 'accounts', label: 'Accounts', icon: AtSign, tile: '#0a84ff', keywords: 'add email servers imap smtp signature' }
 }
+
+export const SETTINGS_TABS = Object.keys(PAGE_DEFS) as SettingsTab[]
 
 const NAV_GROUPS: { title: string; ids: SettingsTab[] }[] = [
   { title: 'Mail', ids: ['general', 'delivery', 'notifications', 'labels'] },
@@ -304,17 +308,59 @@ function GeneralPage({ settings, onChange }: PageProps) {
         </Item>
       </Group>
 
+      <Group title="Reading">
+        <Item
+          icon={MailOpen}
+          title="Mark as read"
+          description="When a message you open is marked read. Moving on before then leaves it unread."
+        >
+          <Select
+            aria-label="Mark as read"
+            value={settings.markRead}
+            onChange={(markRead: MarkReadMode) => onChange({ ...settings, markRead })}
+            options={[
+              { value: 'shown', label: 'When shown' },
+              { value: 'delay', label: 'After 2 seconds' },
+              { value: 'manual', label: 'Only by hand' }
+            ]}
+          />
+        </Item>
+      </Group>
+
       <Group title="Privacy">
         <Item
           icon={ImageIcon}
           title="Load remote images"
-          description="Senders can see when and where you opened a message. You can still load them per message."
+          description="Senders can see when and where you opened a message. You can still load them per message, or always for a sender or domain."
         >
           <Switch
             label="Load remote content in messages"
             checked={settings.loadRemoteContent}
             onChange={(loadRemoteContent) => onChange({ ...settings, loadRemoteContent })}
           />
+        </Item>
+        <Item
+          icon={ShieldCheck}
+          title="Always load from"
+          description="Senders and domains you chose with Always on a message's remote content notice. Known tracking pixels are still removed."
+          stack
+        >
+          <div className="dl-vips">
+            {settings.remoteContentAllowed.length === 0 && <div className="dl-empty">None yet.</div>}
+            {settings.remoteContentAllowed.map((entry) => (
+              <span key={entry} className="dl-vip" title={entry}>
+                <span className="dl-vip-name">{entry}</span>
+                <button
+                  type="button"
+                  className="dl-vip-remove"
+                  aria-label={`Remove ${entry}`}
+                  onClick={() => onChange({ ...settings, remoteContentAllowed: settings.remoteContentAllowed.filter((x) => x !== entry) })}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
         </Item>
       </Group>
 

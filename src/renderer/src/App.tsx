@@ -87,7 +87,7 @@ import { isKey, KEYS } from './compose/keys'
 import { selectedInMessage } from './compose/selection'
 import { useSessionList, type ReplyMode } from './compose/sessions'
 import { AddAccount } from './components/AddAccount'
-import { SettingsWindow, type SettingsTab } from './components/SettingsWindow'
+import { SETTINGS_TABS, SettingsWindow, type SettingsTab } from './components/SettingsWindow'
 import { Welcome } from './components/Welcome'
 import { ContextMenu, type MenuItem } from './components/ContextMenu'
 import { ToastStack } from './components/ToastStack'
@@ -106,6 +106,10 @@ import { OfflineNote, ProblemList } from './components/ProblemNote'
 import { looksOffline, type AccountProblem } from '@shared/errors'
 import { useOnline } from './useOnline'
 import { makeBrief } from '@shared/brief'
+import { markReadDelay } from '@shared/reading'
+import { addRemoteAllowed, remoteAllowedBy } from '@shared/remoteContent'
+import { restorableSelection } from './listPlace'
+import { UI_KEYS, loadUi, parseBool, parseChoice, parseSelection, saveUi, selectionExists } from './uiState'
 import { formatWhen } from './compose/schedule'
 import { groupThreads, type Thread } from './threads'
 import { applyReduceMotion, dur, ease } from './motion'
@@ -242,9 +246,13 @@ function listKeyOf(sel: Selection, list: Account[], cat: GmailCategory | null): 
 
 /**
  * Lists already shown this session, so going back to a folder shows it at once and then
- * checks the server quietly. Kept for the life of the window.
+ * checks the server quietly. Kept for the life of the window, with the message that was selected
+ * and how far the list was scrolled, so going back finds your place.
  */
-const listCache = new Map<string, { messages: MessageSummary[]; hasMore: boolean; limit: number }>()
+const listCache = new Map<
+  string,
+  { messages: MessageSummary[]; hasMore: boolean; limit: number; selectedKey?: string | null; scrollTop?: number }
+>()
 
 /** Opened messages. A message's body never changes on the server, so it only needs fetching once. */
 const detailCache = new Map<string, MessageDetail>()
@@ -349,6 +357,8 @@ export default function App() {
   const [hasMore, setHasMore] = useState(false)
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  /** Scroll the list to `top` when a remembered list is shown again; `n` changes each time. */
+  const [listScroll, setListScroll] = useState<{ n: number; top: number } | null>(null)
   const [detail, setDetail] = useState<MessageDetail | null>(null)
   const [detailError, setDetailError] = useState<string | null>(null)
 
@@ -357,6 +367,13 @@ export default function App() {
   const [remoteKeys, setRemoteKeys] = useState<Set<string>>(new Set())
   const [aiAvailable, setAiAvailable] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null)
+  // Settings opens on the page you last had open, across restarts too.
+  const lastSettingsTab = useRef<SettingsTab>(loadUi(UI_KEYS.settingsTab, parseChoice(SETTINGS_TABS)) ?? 'general')
+  useEffect(() => {
+    if (!settingsTab) return
+    lastSettingsTab.current = settingsTab
+    saveUi(UI_KEYS.settingsTab, settingsTab)
+  }, [settingsTab])
   /** The account Settings opens on, from "Sign in again" on a password account. */
   const [settingsAccount, setSettingsAccount] = useState<string | null>(null)
   const online = useOnline()
@@ -374,7 +391,8 @@ export default function App() {
   /** Gmail inbox tab; null shows the whole inbox. */
   const [category, setCategory] = useState<GmailCategory | null>(null)
   /** The list shows only unread messages (the "Unread" filter in its header). */
-  const [unreadOnly, setUnreadOnly] = useState(false)
+  const [unreadOnly, setUnreadOnly] = useState(() => loadUi(UI_KEYS.unreadOnly, parseBool) ?? false)
+  useEffect(() => saveUi(UI_KEYS.unreadOnly, unreadOnly), [unreadOnly])
   /** Server search results; null while the search box is empty. */
   const [searchResults, setSearchResults] = useState<MessageSummary[] | null>(null)
   const [searching, setSearching] = useState(false)
@@ -673,8 +691,15 @@ export default function App() {
       const seeded: Record<string, MailboxInfo[]> = {}
       for (const [id, boxes] of saved) if (boxes) seeded[id] = boxes
       setMailboxes((m) => ({ ...seeded, ...m }))
+      // The folder open when WinMail last closed, unless its account or folder is gone.
+      const last = loadUi(UI_KEYS.selection, parseSelection)
+      if (last && last.kind !== 'all-inboxes' && selectionExists(last, list, seeded) && (last.kind !== 'magazine' || s.newsletters)) {
+        setSelection(last)
+      }
       setReady(true)
       await loadMailboxes(list)
+      // Checked again against the folders and labels the servers just listed.
+      setRestoreCheck(true)
     })().catch(showError)
   }, [loadAccounts, loadMailboxes])
 
@@ -692,6 +717,13 @@ export default function App() {
     const cached = listCache.get(key)
     if (cached) {
       shownKey.current = key
+      // Back where you were: the same message (unless showing it would mark mail read) and the same scroll.
+      const back = pendingOpen.current
+        ? null
+        : restorableSelection(cached.selectedKey, cached.messages, { markRead: settings.markRead, conversations: settings.conversations })
+      setSelectedKey(back)
+      anchor.current = back
+      setListScroll((r) => ({ n: (r?.n ?? 0) + 1, top: cached.scrollTop ?? 0 }))
       setMessages(cached.messages)
       setHasMore(cached.hasMore)
       setLimit(cached.limit)
@@ -708,8 +740,20 @@ export default function App() {
 
   // Moves, flag changes and refreshes all go through `messages`, so the cache follows them.
   useEffect(() => {
-    if (shownKey.current) listCache.set(shownKey.current, { messages, hasMore, limit })
+    if (shownKey.current) listCache.set(shownKey.current, { ...listCache.get(shownKey.current), messages, hasMore, limit })
   }, [messages, hasMore, limit])
+
+  /** The cache entry of the list on screen while it is the folder's own list (not a search), for remembering your place. */
+  const placeEntry = () => {
+    const k = shownKey.current
+    if (!k || query.trim() || aiSearch || k !== listKeyOf(selection, accounts, category)) return null
+    return listCache.get(k) ?? null
+  }
+  useEffect(() => {
+    const e = placeEntry()
+    if (e) e.selectedKey = selectedKey
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedKey])
 
   // Turning the tabs off must also drop an active category filter.
   useEffect(() => {
@@ -720,6 +764,17 @@ export default function App() {
     setCategory(null)
     setSelection(s)
   }
+
+  useEffect(() => {
+    if (ready) saveUi(UI_KEYS.selection, selection)
+  }, [ready, selection])
+  const [restoreCheck, setRestoreCheck] = useState(false)
+  useEffect(() => {
+    if (!restoreCheck) return
+    setRestoreCheck(false)
+    if (!selectionExists(selection, accounts, mailboxes, labelSets)) select({ kind: 'all-inboxes' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restoreCheck])
 
   // Scheduled sends, for the sidebar entry.
   useEffect(() => {
@@ -1013,6 +1068,13 @@ export default function App() {
       : [{ label: `Add ${first} to VIPs`, icon: <UserPlus size={14} />, onSelect: () => toggleVip(m.from) }]
   }
 
+  // A message window may have changed settings ("Always load from …"): read them again when this window comes back.
+  useEffect(() => {
+    const onFocus = () => void api.getSettings().then(setSettings, () => {})
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [])
+
   // Newsletter magazine: Newsletters were moved, or the feature or its sender rules changed.
   useEffect(
     () =>
@@ -1246,6 +1308,18 @@ export default function App() {
   const patchMessage = (key: string, patch: Partial<MessageSummary>) => patchMessages(new Set([key]), patch)
 
   const detailReq = useRef(0)
+  /** Marks the message on screen read once it has been shown long enough (Settings > General > Mark as read). */
+  const markReadTimer = useRef<number | undefined>(undefined)
+
+  /** Marks a shown message read, with the rest of its conversation: opening a conversation reads all of it, as in Gmail. */
+  const markShownRead = (m: MessageSummary) => {
+    const unread = withThread([m]).filter((x) => !x.seen)
+    if (!unread.length) return
+    patchMessages(new Set(unread.map((x) => x.key)), { seen: true })
+    unread.forEach((x) => adjustUnseen(x, -1))
+    for (const g of byFolder(unread)) void api.setFlags(g.accountId, g.mailbox, g.uids, { seen: true }, g.uidValidity).catch(showError)
+  }
+
   // A layout effect, so a cached message is on screen in the same frame as the selection.
   useLayoutEffect(() => {
     setDetail(null)
@@ -1258,29 +1332,28 @@ export default function App() {
     const t = window.setTimeout(async () => {
       try {
         let d: MessageDetail
-        if (cached) {
-          d = { ...cached, ...selected }
-          // getMessage is what marks a message read, so a cached one is marked here instead.
-          if (!selected.seen) void api.setFlags(selected.accountId, selected.mailbox, [selected.uid], { seen: true }, selected.uidValidity).catch(showError)
-        } else {
+        if (cached) d = { ...cached, ...selected }
+        else {
+          // getMessage never marks a message read; that is left to the setting below.
           d = await api.getMessage(selected.accountId, selected.mailbox, selected.uid, selected.uidValidity)
           cacheDetail(d)
+          d = { ...d, seen: selected.seen, flagged: selected.flagged }
         }
         if (req !== detailReq.current) return
         setDetail(d)
-        // Opening a conversation reads all of it, as in Gmail; getMessage already marked this one.
-        const unread = withThread([selected]).filter((m) => !m.seen)
-        if (unread.length) {
-          patchMessages(new Set(unread.map((m) => m.key)), { seen: true })
-          unread.forEach((m) => adjustUnseen(m, -1))
-          const others = unread.filter((m) => m.key !== selected.key)
-          for (const g of byFolder(others)) void api.setFlags(g.accountId, g.mailbox, g.uids, { seen: true }, g.uidValidity).catch(showError)
-        }
+        const delay = markReadDelay(settings.markRead)
+        if (delay === null) return
+        // Arrowing on, or opening another folder, cancels it (the cleanup below).
+        if (delay === 0) markShownRead(selected)
+        else markReadTimer.current = window.setTimeout(() => req === detailReq.current && markShownRead(selected), delay)
       } catch (e) {
         if (req === detailReq.current) setDetailError(errMsg(e))
       }
     }, 120) // small delay so arrowing through the list doesn't fetch every message
-    return () => window.clearTimeout(t)
+    return () => {
+      window.clearTimeout(t)
+      window.clearTimeout(markReadTimer.current)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.key, multi])
 
@@ -1611,7 +1684,7 @@ export default function App() {
     const d = detail && detail.key === msg.key ? detail : null
     // Text selected in the message is all a reply quotes.
     const selection = mode === 'forward' ? null : selectedInMessage(msg.key)
-    void composeReply(mode, msg, d, settings.loadRemoteContent || remoteKeys.has(msg.key), undefined, selection)
+    void composeReply(mode, msg, d, allowRemoteFor(msg), undefined, selection)
   }
 
   const src = (sel: Selection) =>
@@ -1627,7 +1700,14 @@ export default function App() {
     }
   }
 
-  const allowRemoteFor = (m: MessageSummary | null) => settings.loadRemoteContent || (!!m && remoteKeys.has(m.key))
+  const allowRemoteFor = (m: MessageSummary | null) =>
+    settings.loadRemoteContent || (!!m && (remoteKeys.has(m.key) || !!remoteAllowedBy(m.from.email, settings.remoteContentAllowed)))
+
+  /** "Always load from …" on the remote-content banner: kept in settings, listed in Settings > General > Privacy. */
+  const alwaysAllowRemote = (entry: string) => {
+    void updateSettings({ ...settings, remoteContentAllowed: addRemoteAllowed(settings.remoteContentAllowed, entry) })
+    toast(`Remote content from ${entry.toLowerCase()} will always load. Change this in Settings > General.`)
+  }
 
   const answerInvite = async (answer: InviteAnswer) => {
     if (!selected || !detail?.invite) return
@@ -1951,7 +2031,7 @@ export default function App() {
       const typing = inCompose || t.isContentEditable || !!t.closest?.('input, textarea, select')
       if (isKey(e, KEYS.settings)) {
         e.preventDefault()
-        setSettingsTab('general')
+        setSettingsTab(lastSettingsTab.current)
       } else if (isKey(e, KEYS.newMessage)) {
         e.preventDefault()
         newMessage()
@@ -2138,7 +2218,7 @@ export default function App() {
         onSignIn={(id) => void signInAgain(id)}
         selection={selection}
         onSelect={select}
-        onOpenSettings={() => setSettingsTab('general')}
+        onOpenSettings={() => setSettingsTab(lastSettingsTab.current)}
         onAddAccount={() => setAdding(true)}
         scheduledCount={scheduled.length}
         onOpenScheduled={() => setDialog({ kind: 'scheduled' })}
@@ -2230,6 +2310,11 @@ export default function App() {
                 )
               }
               view={listView}
+              restoreScroll={listScroll}
+              onScrollTop={(top) => {
+                const e = placeEntry()
+                if (e) e.scrollTop = top
+              }}
               unreadOnly={unreadOnly}
               onUnreadOnly={setUnreadOnly}
               loading={!ready || listLoading || (!!aiSearch && !searchResults)}
@@ -2286,6 +2371,8 @@ export default function App() {
               error={detailError}
               allowRemote={allowRemoteFor(selected)}
               onAllowRemote={() => selected && setRemoteKeys((k) => new Set(k).add(selected.key))}
+              remoteAllowed={settings.remoteContentAllowed}
+              onAlwaysAllowRemote={alwaysAllowRemote}
               messageAppearance={settings.messageAppearance}
               onSaveAttachment={saveAttachment}
               inlineReplyId={inlineReplyId}
