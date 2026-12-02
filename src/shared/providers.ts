@@ -93,3 +93,17 @@ export const providers: Provider[] = [
 export function getProvider(id: ProviderId): Provider {
   return providers.find((p) => p.id === id) ?? providers[providers.length - 1]!
 }
+
+/** Providers with built-in server settings, keyed by commonly used email domains. */
+const DOMAIN_PROVIDER: Record<string, ProviderId> = {
+  'gmail.com': 'gmail', 'googlemail.com': 'gmail',
+  'icloud.com': 'icloud', 'me.com': 'icloud', 'mac.com': 'icloud',
+  'yahoo.com': 'yahoo', 'ymail.com': 'yahoo', 'rocketmail.com': 'yahoo',
+  'fastmail.com': 'fastmail', 'fastmail.fm': 'fastmail',
+  'outlook.com': 'outlook', 'hotmail.com': 'outlook', 'live.com': 'outlook', 'msn.com': 'outlook'
+}
+
+export function providerForEmail(email: string): ProviderId | null {
+  const domain = email.trim().toLowerCase().split('@').at(-1) ?? ''
+  return DOMAIN_PROVIDER[domain] ?? null
+}

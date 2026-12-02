@@ -199,7 +199,7 @@ export function SettingsWindow(p: Props) {
             {page.id === 'delivery' && <DeliveryPage settings={p.settings} accounts={p.accounts} onChange={p.onSettings} />}
             {page.id === 'magazine' && <MagazinePage settings={p.settings} onChange={p.onSettings} onOpenAudit={p.onOpenAudit} />}
             {page.id === 'composing' && (
-              <ComposingPage settings={p.settings} onChange={p.onSettings} onAccounts={() => p.onTab('accounts')} />
+              <ComposingPage settings={p.settings} accounts={p.accounts} onChange={p.onSettings} onAccounts={() => p.onTab('accounts')} />
             )}
             {page.id === 'labels' && (
               <LabelsPage accounts={p.accounts} labelSets={p.labelSets} onChanged={p.onLabelsChanged} />
@@ -474,10 +474,21 @@ function AppearancePage({ settings, onChange }: PageProps) {
   )
 }
 
-function ComposingPage({ settings, onChange, onAccounts }: PageProps & { onAccounts: () => void }) {
+function ComposingPage({ settings, accounts, onChange, onAccounts }: PageProps & { accounts: Account[]; onAccounts: () => void }) {
   return (
     <>
       <Group title="Sending">
+        <Item title="Send new mail from" description="Used when you start a message from All Inboxes or another shared view.">
+          <Select
+            aria-label="Send new mail from"
+            value={settings.defaultAccountId ?? ''}
+            onChange={(defaultAccountId) => onChange({ ...settings, defaultAccountId })}
+            options={[
+              { value: '', label: 'First enabled account' },
+              ...accounts.filter((a) => a.enabled).map((a) => ({ value: a.id, label: `${a.name || a.description} <${a.email}>` }))
+            ]}
+          />
+        </Item>
         <Item title="Undo send" description="A sent message waits this long, so you can still take it back.">
           <Select
             aria-label="Undo send"

@@ -1358,6 +1358,11 @@ body.resizing iframe {
   border: 1px solid var(--control-border);
   background: var(--btn-bg);
 }
+.invite-join {
+  margin-left: 0;
+  color: inherit;
+  text-decoration: none;
+}
 .invite-open:hover {
   background: var(--hover);
 }
@@ -2123,6 +2128,14 @@ textarea {
 }
 .form-hint a {
   color: var(--accent);
+}
+.form-hint .text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
 }
 .form-warning {
   padding: 6px 8px;
