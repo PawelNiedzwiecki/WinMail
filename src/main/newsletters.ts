@@ -211,8 +211,9 @@ export class Newsletters {
     const inbox = this.mail.inboxPath(message.accountId)
     const newsletter = await this.mail.newsletterPath?.(message.accountId, false)
     const dest = rule === 'never' ? inbox : rule === 'always' ? (this.settings.newsletters ? newsletter : undefined) : message.mailbox === inbox ? newsletter : inbox
-    if (!dest) return
-    if (message.messageId && this.mail.moveMessageById) await this.mail.moveMessageById(message.accountId, message.messageId, dest)
+    // The Newsletters folder may not exist yet; moveToNewsletters creates it.
+    if (!dest && !(rule === 'always' && this.settings.newsletters)) return
+    if (dest && message.messageId && this.mail.moveMessageById) await this.mail.moveMessageById(message.accountId, message.messageId, dest)
     else if (dest !== message.mailbox && rule === 'never') await this.mail.moveToInbox(message.accountId, message.mailbox, [message.uid], message.uidValidity)
     else if (dest !== message.mailbox && rule === 'always') await this.mail.moveToNewsletters(message.accountId, message.mailbox, [message.uid], message.uidValidity)
     this.changed()
