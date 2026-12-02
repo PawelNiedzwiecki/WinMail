@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { addFiles, pasteImages } from '../../compose/actions'
 import { touch } from '../../compose/autosave'
-import { exec, insertHtml, insertText, toggleQuote } from '../../compose/editorCommands'
+import { pastedUrl } from '@shared/links'
+import { createLink, exec, insertHtml, insertText, toggleQuote } from '../../compose/editorCommands'
 import { isKey, KEYS } from '../../compose/keys'
 import { sanitizeHtml } from '../../compose/sanitize'
 import { registerEditor, updateSession, type EditorHandle } from '../../compose/sessions'
@@ -174,6 +175,14 @@ export function RichEditor({ id, body, plain, revision, onLink }: Props) {
       return
     }
     e.preventDefault()
+    // A web or mail address pasted over selected text links the text, as in Gmail.
+    const url = plain ? null : pastedUrl(text)
+    const sel = window.getSelection()
+    if (url && sel && !sel.isCollapsed && sel.toString().trim()) {
+      createLink(url)
+      touch(id)
+      return
+    }
     if (plain || asPlain || !html) insertText(text)
     else insertHtml(sanitizeHtml(html))
     touch(id)

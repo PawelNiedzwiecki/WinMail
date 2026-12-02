@@ -75,3 +75,10 @@ export function linkMismatch(text: string, href: string): { shown: string; real:
   if (!real || sameSite(shown, real)) return null
   return { shown: bare(shown), real: bare(real) }
 }
+
+/** Pasted text that is one web or mail address and nothing else, so pasting it over a selection links it. */
+export function pastedUrl(text: string): string | null {
+  const v = text.trim()
+  if (!v || /\s/.test(v)) return null
+  return /^(https?:\/\/[^/?#\s]+|mailto:[^@\s]+@[^@\s]+)/i.test(v) ? v : null
+}

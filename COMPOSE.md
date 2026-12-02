@@ -13,7 +13,7 @@ Replace the centered, blocking Apple Mail-style compose dialog with Gmail's comp
 | Where compose lives | Docked cards at the bottom right of the main window. Non-blocking, minimize to a title bar, full screen, several at once. A card can also pop out into a window of its own (see "Pop-out windows"). |
 | Close | Close (x), Esc and Ctrl+W mean Save & close. Clicking outside never closes a card. Discard (trash, Ctrl+Shift+D) deletes the draft, with Undo. |
 | Recipients | Chips for To, Cc and Bcc; invalid addresses turn red and block Send; From picker when there are several accounts. |
-| Body | Rich text with Gmail's formatting bar (toggled by "A", shown by default). Sends HTML plus a plain-text copy. Plain-text mode per message (default from `composeFormat`). |
+| Body | Rich text with Gmail's formatting bar (toggled by "A", shown by default). Sends HTML plus a plain-text copy. Plain-text mode per message (default from `composeFormat`). Pasting a web or mail address over selected text links the text. |
 | Attachments | Paperclip, drag and drop, pasted files and images (inline up to 5 MB). Provider attachment limit and Gmail's blocked types checked before sending; blocked files turn red as they are added, and a running total under the chips ("18.4 of 25 MB") turns into the too-large warning once over the limit. |
 | Drafts | Auto-saved to the account's server Drafts folder (Gmail-like) and reopened from Drafts. A local recovery copy covers crashes and being offline. |
 | Undo send | Delay from `undoSendSec` (default 10 s), run by the main-process Outbox so it survives a quit or crash. |

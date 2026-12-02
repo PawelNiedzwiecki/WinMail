@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hostInText, linkMismatch, splitUrl } from './links'
+import { hostInText, linkMismatch, pastedUrl, splitUrl } from './links'
 
 describe('splitting a link address around its host', () => {
   it('splits a web address', () => {
@@ -68,5 +68,22 @@ describe('link text naming another domain', () => {
     expect(linkMismatch('Read more', 'https://evil.example/')).toBeNull()
     expect(linkMismatch('paypal.com', 'mailto:ann@evil.example')).toBeNull()
     expect(linkMismatch('paypal.com', 'not a url')).toBeNull()
+  })
+})
+
+describe('pastedUrl', () => {
+  it('accepts one web or mail address', () => {
+    expect(pastedUrl(' https://example.com/a?b=1 \n')).toBe('https://example.com/a?b=1')
+    expect(pastedUrl('http://localhost:3000')).toBe('http://localhost:3000')
+    expect(pastedUrl('mailto:anna@example.com')).toBe('mailto:anna@example.com')
+  })
+
+  it('refuses text, other schemes and several words', () => {
+    expect(pastedUrl('example.com')).toBeNull()
+    expect(pastedUrl('see https://example.com')).toBeNull()
+    expect(pastedUrl('https://a.com https://b.com')).toBeNull()
+    expect(pastedUrl('javascript:alert(1)')).toBeNull()
+    expect(pastedUrl('https://')).toBeNull()
+    expect(pastedUrl('')).toBeNull()
   })
 })
