@@ -1,6 +1,6 @@
 {
   "name": "winmail",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Apple Mail-style email client for Windows",
   "main": "./out/main/index.js",
   "author": "Pawel Niedzwiecki",
