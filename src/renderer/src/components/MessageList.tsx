@@ -1,6 +1,6 @@
 import { Flag, Paperclip } from 'lucide-react'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
-import { useEffect, useRef, type CSSProperties, type ReactNode, type UIEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type UIEvent } from 'react'
 import type { AccountLabels, LabelInfo, ListDensity, MessageSummary } from '@shared/types'
 import { LabelChips, labelsFor } from './LabelChips'
 import { formatListDate } from '../format'
@@ -60,6 +60,10 @@ interface Props {
   /** Right-click on a row; the row is selected first. */
   onContextMenu?: (key: string, x: number, y: number) => void
   onLoadMore?: () => void
+  /** A remembered list is shown again: scroll to `top`. Applied once per `n`. */
+  restoreScroll?: { n: number; top: number } | null
+  /** The list was scrolled, so the place can be remembered. */
+  onScrollTop?: (top: number) => void
   /** accountId -> labels, for the chips on each row. */
   labelSets?: Record<string, AccountLabels>
   /** A label not drawn on rows: the one the list is showing (a Gmail label folder or a label view). */
@@ -74,10 +78,28 @@ export function MessageList(p: Props) {
   const selectedRef = useRef<HTMLButtonElement>(null)
   const reduceMotion = useReduceMotion()
   const shownView = useRef(p.view)
-  const instant = reduceMotion || shownView.current !== p.view
+  // A remembered list coming back swaps its rows in at once too, so the restored scroll lands on full-height rows.
+  const restoredN = useRef(p.restoreScroll?.n)
+  const instant = reduceMotion || shownView.current !== p.view || restoredN.current !== p.restoreScroll?.n
   useEffect(() => {
     shownView.current = p.view
   }, [p.view])
+
+  // Before the selected row is scrolled into view below, so a restored selection stays where it was.
+  const scrollRef = useRef<HTMLDivElement>(null)
+  /** The restored offset, applied again once the old list's rows have left (they take up room until then). */
+  const pendingTop = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    restoredN.current = p.restoreScroll?.n
+    if (!p.restoreScroll || !scrollRef.current) return
+    scrollRef.current.scrollTop = pendingTop.current = p.restoreScroll.top
+    const t = window.setTimeout(() => (pendingTop.current = null), 300)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.restoreScroll?.n])
+  const onExitComplete = () => {
+    if (pendingTop.current !== null && scrollRef.current) scrollRef.current.scrollTop = pendingTop.current
+  }
 
   useEffect(() => {
     selectedRef.current?.scrollIntoView({ block: 'nearest' })
@@ -86,6 +108,7 @@ export function MessageList(p: Props) {
   // Older messages load on their own as the end of the list comes into view.
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget
+    p.onScrollTop?.(el.scrollTop)
     if (p.hasMore && !p.loading && el.scrollHeight - el.scrollTop - el.clientHeight < 200) p.onLoadMore?.()
   }
 
@@ -120,13 +143,13 @@ export function MessageList(p: Props) {
       </header>
       {p.tabs}
       {p.error}
-      <div className="list-scroll" role="listbox" aria-multiselectable tabIndex={-1} onScroll={onScroll}>
+      <div ref={scrollRef} className="list-scroll" role="listbox" aria-multiselectable tabIndex={-1} onScroll={onScroll}>
         {showSkeleton && <ListSkeleton previewLines={p.previewLines} />}
         {!p.loading && p.messages.length === 0 && !p.error && (
           <div className="list-empty">{p.unreadOnly ? 'No unread messages' : 'No messages'}</div>
         )}
         {!showSkeleton && (
-          <AnimatePresence initial={false} custom={instant}>
+          <AnimatePresence initial={false} custom={instant} onExitComplete={onExitComplete}>
             {p.messages.map((m) => {
               const selected = m.key === p.selectedKey || !!p.checkedKeys?.has(m.key)
               const count = p.threadCounts?.get(m.key)

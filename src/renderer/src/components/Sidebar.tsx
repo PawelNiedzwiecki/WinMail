@@ -18,10 +18,11 @@ import {
   Newspaper,
   type LucideIcon
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Account, AccountLabels, LabelColour, MailboxInfo, SpecialUse } from '@shared/types'
 import { Collapse } from './Collapse'
 import { ProblemActions } from './ProblemNote'
+import { UI_KEYS, loadUi, parseCollapsed, saveUi } from '../uiState'
 
 /**
  * What the list shows: every inbox, one folder, (keyword accounts) every message with a label, or the Magazine (every
@@ -85,7 +86,9 @@ export function inboxPath(boxes: MailboxInfo[] | undefined): string {
 }
 
 export function Sidebar(p: Props) {
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  // Kept across restarts, like the pane widths.
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => loadUi(UI_KEYS.sidebarCollapsed, parseCollapsed) ?? {})
+  useEffect(() => saveUi(UI_KEYS.sidebarCollapsed, collapsed), [collapsed])
   const toggle = (k: string) => setCollapsed((c) => ({ ...c, [k]: !c[k] }))
   const enabled = p.accounts.filter((a) => a.enabled)
 

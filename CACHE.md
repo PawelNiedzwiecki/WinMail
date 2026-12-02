@@ -32,7 +32,7 @@ Update this file at the end of every step.
 ### 2026-10-21 — Milestone 2
 - **UIDVALIDITY tokens.** `MessageSummary.uidValidity` / `MoveResult.uidValidity` (strings). `getMessage`, `getSource`, `setFlags`, `move`, `moveTo`, `snooze`, `saveAttachment` and `openDraft` take an optional trailing `uidValidity`. After taking the folder lock, `withMailbox` compares it with the live value; on a mismatch it wipes the folder's cache, emits `mail:changed { reset: true }` and throws "This folder changed on the server…". Compared on every call, not once, so a list painted from disk cannot act on a renumbered folder's messages.
 - **Drafts.** `draftUid` isn't threaded through Compose. Instead main remembers the UIDVALIDITY of each draft UID it handed out (`saveDraft`, `openDraft`) and `removeDrafts` skips any UID whose remembered validity differs from the live one.
-- **Reading from disk.** New API `cachedMailboxes`, `cachedList` (optionally a Gmail `category:x` view), `cacheSize`, `clearCache`. `getMessage` returns a saved body without a connection (and marks it read in the background if the list says it was unread). `search()` saves Gmail category results as views; `view()` overlays current flags.
+- **Reading from disk.** New API `cachedMailboxes`, `cachedList` (optionally a Gmail `category:x` view), `cacheSize`, `clearCache`. `getMessage` returns a saved body without a connection, with the flags the list has now; it never marks a message read (the renderer does, per Settings > General > Mark as read). `search()` saves Gmail category results as views; `view()` overlays current flags.
 - **Renderer.**
   - The sidebar and counts are seeded from disk before `setReady`, so `inboxPath()` is right from the first render.
   - Only the selection effect's memory-miss branch passes `fromDisk`, so Refresh, load-more and quiet refreshes never overwrite optimistic state with disk rows.
@@ -98,4 +98,4 @@ Milestone 2
 - [x] Mock mode (CDP-less probe in an offscreen window): default paints rows at ~20 ms with no skeleton; `?nocache` shows the skeleton; `?offline` keeps rows and the sidebar and shows the error line; `?offline&nocache` ends empty with the error (as before)
 - [ ] Real accounts: relaunch offline shows sidebar, lists and opened bodies; relaunch online has no skeleton
 - [ ] UIDVALIDITY: change a folder's saved `uid_validity` and the rows' tokens, launch, act on a painted row before the sync lands (needs a slow connection or a temporary delay); expect the refusal and a reload
-- [ ] Gmail category tab paints from disk; an opened-then-unread message is marked read again when reopened from disk
+- [ ] Gmail category tab paints from disk; an opened-then-unread message is marked read again when reopened from disk (unless Mark as read is set to only by hand)
