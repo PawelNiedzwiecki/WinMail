@@ -799,7 +799,9 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
     },
     async markAllRead(id, mailbox) {
       const held = new Set(mailbox === inboxOf(id) ? heldIn(id) : [])
-      messages.filter((m) => m.accountId === id && m.mailbox === mailbox && !held.has(m)).forEach((m) => (m.seen = true))
+      const unread = messages.filter((m) => m.accountId === id && m.mailbox === mailbox && !m.seen && !held.has(m))
+      unread.forEach((m) => (m.seen = true))
+      return unread.map((m) => m.uid)
     },
     async move(id, mailbox, uids, target) {
       const dest =
@@ -832,6 +834,17 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
       }
       await api.moveTo(id, mailbox, uids, box.path)
       console.info('Snoozed until', until)
+    },
+    async unsnooze(id, messageIds) {
+      const box = boxes[id]?.find((b) => b.specialUse === 'snoozed')
+      if (!box) return []
+      const target = inboxOf(id)
+      const uids = messages.filter((m) => m.accountId === id && m.mailbox === box.path && messageIds.includes(m.messageId ?? '')).map((m) => m.uid)
+      if (uids.length) {
+        const result = await api.moveTo(id, box.path!, uids, target!)
+        return result ? [result] : []
+      }
+      return []
     },
     async saveAttachment() {
       return null

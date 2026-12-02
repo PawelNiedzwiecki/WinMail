@@ -1,14 +1,25 @@
 import { X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { dur, ease, exitTransition } from '../motion'
-import { dismiss, useToasts } from '../toasts'
+import { dismiss, setToastsPaused, useToasts } from '../toasts'
+import { useEffect, useState } from 'react'
 
 /** Notifications at the bottom left, newest at the bottom. Choosing an action also dismisses it. */
 export function ToastStack() {
   const toasts = useToasts()
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  useEffect(() => {
+    const sync = () => setToastsPaused(hovered || focused || !document.hasFocus())
+    window.addEventListener('focus', sync)
+    window.addEventListener('blur', sync)
+    document.addEventListener('visibilitychange', sync)
+    sync()
+    return () => { window.removeEventListener('focus', sync); window.removeEventListener('blur', sync); document.removeEventListener('visibilitychange', sync) }
+  }, [hovered, focused])
   // The region stays mounted so the last toast can animate out.
   return (
-    <div className="toasts" role="region" aria-label="Notifications">
+    <div className="toasts" role="region" aria-label="Notifications" aria-live="polite" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onFocusCapture={() => setFocused(true)} onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false) }}>
       <AnimatePresence initial={false} mode="popLayout">
         {toasts.map((t) => (
           <motion.div

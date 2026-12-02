@@ -37,6 +37,31 @@ let list: Toast[] = []
 let nextId = 1
 const listeners = new Set<() => void>()
 const timers = new Map<number, number>()
+const remaining = new Map<number, number>()
+const started = new Map<number, number>()
+let paused = false
+
+function arm(item: Toast): void {
+  if (item.duration <= 0 || paused) return
+  const ms = remaining.get(item.id) ?? item.duration
+  remaining.set(item.id, ms)
+  started.set(item.id, Date.now())
+  timers.set(item.id, window.setTimeout(() => dismiss(item.id), ms))
+}
+
+export function setToastsPaused(value: boolean): void {
+  if (paused === value) return
+  paused = value
+  if (paused) {
+    for (const [id, timer] of timers) {
+      window.clearTimeout(timer)
+      remaining.set(id, Math.max(0, (remaining.get(id) ?? 0) - (Date.now() - (started.get(id) ?? Date.now()))))
+    }
+    timers.clear()
+  } else {
+    for (const item of list) if (item.duration > 0) arm(item)
+  }
+}
 
 const emit = () => listeners.forEach((l) => l())
 
@@ -56,7 +81,8 @@ export function toast(input: ToastInput): number {
   list = list.some((x) => x.id === id) ? list.map((x) => (x.id === id ? item : x)) : [...list, item].slice(-MAX_TOASTS)
   window.clearTimeout(timers.get(id))
   timers.delete(id)
-  if (item.duration > 0) timers.set(id, window.setTimeout(() => dismiss(id), item.duration))
+  remaining.delete(id)
+  arm(item)
   emit()
   return id
 }
@@ -64,6 +90,8 @@ export function toast(input: ToastInput): number {
 export function dismiss(id: number): void {
   window.clearTimeout(timers.get(id))
   timers.delete(id)
+  remaining.delete(id)
+  started.delete(id)
   if (!list.some((x) => x.id === id)) return
   list = list.filter((x) => x.id !== id)
   emit()

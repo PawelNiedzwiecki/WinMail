@@ -155,6 +155,7 @@ export interface MessageRef {
   mailbox: string
   uid: number
   uidValidity?: string
+  messageId?: string | null
 }
 
 /** Inbox category tabs: Gmail's own on Google accounts, worked out by WinMail elsewhere. */
@@ -734,12 +735,13 @@ export interface WinMailApi {
     flags: { seen?: boolean; flagged?: boolean },
     uidValidity?: string
   ): Promise<void>
-  markAllRead(accountId: string, mailbox: string): Promise<void>
+  markAllRead(accountId: string, mailbox: string): Promise<number[]>
   /** Null when the messages were deleted for good or the server did not say where they went. */
   move(accountId: string, mailbox: string, uids: number[], target: MoveTarget, uidValidity?: string): Promise<MoveResult | null>
   moveTo(accountId: string, mailbox: string, uids: number[], dest: string, uidValidity?: string): Promise<MoveResult | null>
   /** Moves to the Snoozed folder; back to the inbox, unread, at `until` (ISO). */
   snooze(accountId: string, mailbox: string, uids: number[], until: string, uidValidity?: string): Promise<void>
+  unsnooze(accountId: string, messageIds: string[]): Promise<MoveResult[]>
   saveAttachment(accountId: string, mailbox: string, uid: number, index: number, uidValidity?: string): Promise<string | null>
   /** Answers a calendar invitation: emails the organiser an iCalendar reply. Returns the invite with your answer. */
   answerInvite(accountId: string, mailbox: string, uid: number, answer: InviteAnswer, uidValidity?: string): Promise<CalendarInvite>

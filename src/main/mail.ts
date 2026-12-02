@@ -1589,10 +1589,10 @@ export class MailService {
     )
   }
 
-  async markAllRead(accountId: string, path: string): Promise<void> {
+  async markAllRead(accountId: string, path: string): Promise<number[]> {
     const rule = path === this.inboxOf(accountId) ? this.holdRule() : null
-    await this.withMailbox(accountId, path, async (c) => {
-      if (!c.mailbox || !c.mailbox.exists) return
+    return this.withMailbox(accountId, path, async (c) => {
+      if (!c.mailbox || !c.mailbox.exists) return []
       // False can also mean nothing was unread; either way the next sync reads the flags again.
       this.statuses.delete(`${accountId}|${path}`)
       // Batched delivery: mail still held has not been shown, so it is not marked read unseen.
@@ -1602,13 +1602,16 @@ export class MailService {
         if (!Array.isArray(unread)) throw new Error('The server could not list unread messages. Try again.')
         const keep = new Set(held)
         const shown = unread.filter((u) => !keep.has(u))
-        if (!shown.length) return
+        if (!shown.length) return []
         if (await c.messageFlagsAdd(packUids(shown), ['\\Seen'], { uid: true })) this.cache.setFlags(accountId, path, shown, { seen: true })
         else this.cache.clearCheckpoint(accountId, path)
-        return
+        return shown
       }
-      if (await c.messageFlagsAdd({ seen: false }, ['\\Seen'])) this.cache.markAllRead(accountId, path)
+      const unread = await c.search({ seen: false }, { uid: true })
+      if (!Array.isArray(unread)) throw new Error('The server could not list unread messages. Try again.')
+      if (unread.length && await c.messageFlagsAdd(packUids(unread), ['\\Seen'], { uid: true })) this.cache.setFlags(accountId, path, unread, { seen: true })
       else this.cache.clearCheckpoint(accountId, path)
+      return unread
     })
   }
 
@@ -1878,6 +1881,16 @@ export class MailService {
     )
   }
 
+  /** Finds one message by its stable RFC Message-ID in the Inbox and Newsletters folder, then moves it. */
+  async moveMessageById(accountId: string, messageId: string, dest: string): Promise<MoveResult | null> {
+    const candidates = [this.inboxOf(accountId), await this.specialPath(accountId, 'newsletters')].filter((x): x is string => !!x)
+    for (const path of candidates) {
+      const uids = await this.withMailbox(accountId, path, async (c) => c.search({ header: { 'message-id': messageId } }, { uid: true }))
+      if (Array.isArray(uids) && uids.length) return this.moveTo(accountId, path, uids, dest)
+    }
+    return null
+  }
+
   // ---------- Waiting for ----------
 
   /**
@@ -1963,8 +1976,29 @@ export class MailService {
     await this.moveTo(accountId, path, uids, folder, uidValidity)
     this.store.setSnoozed([
       ...this.store.listSnoozed(),
-      ...ids.map((messageId) => ({ accountId, messageId, until }))
+      ...ids.map((messageId) => ({ accountId, messageId, mailbox: path, until }))
     ])
+  }
+
+  /** Restores selected messages from the Snoozed folder and removes their wake records. */
+  async unsnooze(accountId: string, messageIds: string[]): Promise<MoveResult[]> {
+    const records = this.store.listSnoozed().filter((s) => s.accountId === accountId && messageIds.includes(s.messageId))
+    if (!records.length) return []
+    const folder = await this.specialPath(accountId, 'snoozed')
+    if (!folder) return []
+    const restored = new Set<Snoozed>()
+    const results: MoveResult[] = []
+    for (const mailbox of new Set(records.map((s) => s.mailbox || this.inboxOf(accountId)))) {
+      const mine = records.filter((s) => (s.mailbox || this.inboxOf(accountId)) === mailbox)
+      for (const s of mine) {
+        const uids = await this.withMailbox(accountId, folder, async (c) => c.search({ header: { 'message-id': s.messageId } }, { uid: true }))
+        const result = Array.isArray(uids) && uids.length ? await this.moveTo(accountId, folder, uids, mailbox) : null
+        if (result) { results.push(result); restored.add(s) }
+      }
+      this.emit({ accountId, path: mailbox })
+    }
+    if (restored.size) this.store.setSnoozed(this.store.listSnoozed().filter((s) => !restored.has(s)))
+    return results
   }
 
   /** Moves snoozed mail that is due back to the inbox, unread. */
