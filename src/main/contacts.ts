@@ -31,6 +31,8 @@ interface AccountContacts {
   bookError: string | null
   /** Lower-case addresses of saved contacts and people you've written to. */
   known?: string[]
+  /** Lower-case addresses removed from suggestions; sending to one again brings it back. */
+  hidden?: string[]
 }
 
 interface ContactsFile {
@@ -78,6 +80,7 @@ export class Contacts {
     const c = this.accounts[accountId]
     if (!c) return []
     const own = new Set(this.store.listAccounts().map((a) => a.email.toLowerCase()))
+    for (const h of c.hidden ?? []) own.add(h)
     const all = new Map<string, Entry>()
     // Address book first so its names win over whatever senders put in From.
     for (const e of [...c.book, ...c.mail]) {
@@ -109,6 +112,17 @@ export class Contacts {
   /** A saved contact or someone you've written to, as opposed to anyone who has mailed you. */
   isKnown(accountId: string, email: string): boolean {
     return this.accounts[accountId]?.known?.includes(email.toLowerCase()) ?? false
+  }
+
+  /** Leaves an address out of the account's suggestions until you send to it again. */
+  hide(accountId: string, email: string): void {
+    const key = email.trim().toLowerCase()
+    if (!key) return
+    const c = (this.accounts[accountId] ??= empty())
+    if (c.hidden?.includes(key)) return
+    c.hidden = [...(c.hidden ?? []), key]
+    this.save()
+    this.emit(accountId)
   }
 
   /** Reads the account again, e.g. after signing in with new permissions. */
@@ -179,7 +193,10 @@ export class Contacts {
     const entries = new Map(c.mail.map((e) => [e.email.toLowerCase(), e]))
     add(entries, addrs, SENT_WEIGHT)
     c.mail = [...entries.values()]
-    c.known = [...new Set([...(c.known ?? []), ...addrs.map((a) => a.email.toLowerCase())])]
+    const sent = new Set(addrs.map((a) => a.email.trim().toLowerCase()))
+    c.known = [...new Set([...(c.known ?? []), ...sent])]
+    // Sending to a hidden address again means it's wanted after all.
+    if (c.hidden?.some((h) => sent.has(h))) c.hidden = c.hidden.filter((h) => !sent.has(h))
     this.save()
   }
 }

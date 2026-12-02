@@ -833,6 +833,8 @@ export interface WinMailApi {
   /** The account's address book plus people from its mail, best match first. */
   listContacts(accountId: string): Promise<Contact[]>
   contactsStatus(accountId: string): Promise<ContactsStatus>
+  /** Removes an address from the account's suggestions until something is sent to it again. */
+  hideContact(accountId: string, email: string): Promise<void>
   /** Fires when an account's contacts finish loading. */
   onContactsChanged(cb: (accountId: string) => void): () => void
 

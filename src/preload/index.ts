@@ -121,6 +121,7 @@ const api: WinMailApi = {
 
   listContacts: (id) => call('contacts:list', id),
   contactsStatus: (id) => call('contacts:status', id),
+  hideContact: (id, email) => call('contacts:hide', id, email),
   onContactsChanged: (cb) => on('contacts:changed', cb),
 
   cachedMailboxes: (id) => call('mail:cachedMailboxes', id),

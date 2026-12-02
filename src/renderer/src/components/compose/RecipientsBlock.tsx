@@ -47,6 +47,13 @@ export function RecipientsBlock({ session: s, accounts, controls }: Props) {
     [s.to, s.cc, s.bcc]
   )
 
+  // Gone from the list at once; the next load agrees once main has saved it.
+  const hide = (c: Contact) => {
+    const key = c.email.toLowerCase()
+    setContacts((cs) => cs.filter((x) => x.email.toLowerCase() !== key))
+    api.hideContact(s.accountId, c.email).catch((err) => console.error('Could not hide contact:', err))
+  }
+
   const set = (patch: Partial<ComposeSession>) => {
     updateSession(s.id, patch)
     autosave.touch(s.id)
@@ -121,6 +128,7 @@ export function RecipientsBlock({ session: s, accounts, controls }: Props) {
         }}
         onChange={(chips, typing) => setField(f, chips, typing)}
         onDropChip={(from, index) => moveChip(from, index, f)}
+        onHide={hide}
       />
       {f === 'to' && (
         <span className="cc-links">

@@ -287,4 +287,8 @@ export function registerIpc(
 
   handle('contacts:list', (id: string) => contacts.list(id))
   handle('contacts:status', (id: string) => contacts.status(id))
+  handle('contacts:hide', (id: string, email: string) => {
+    if (typeof id !== 'string' || typeof email !== 'string') throw new Error('Nothing to hide.')
+    contacts.hide(id, email)
+  })
 }
