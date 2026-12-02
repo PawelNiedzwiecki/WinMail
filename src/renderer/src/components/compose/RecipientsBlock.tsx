@@ -26,16 +26,17 @@ export function RecipientsBlock({ session: s, accounts, controls }: Props) {
   const inputs = useRef<Partial<Record<Field, HTMLInputElement | null>>>({})
   const fromButton = useRef<HTMLDivElement>(null)
 
-  // Suggestions come from the From account; reload when its contacts finish loading.
+  // The From account's contacts first, then other accounts' and your own addresses;
+  // any account finishing a scan can change the list.
   useEffect(() => {
     let live = true
     const load = () =>
       api
-        .listContacts(s.accountId)
+        .suggestContacts(s.accountId)
         .then((c) => live && setContacts(c))
         .catch((err) => console.error('Could not load contacts:', err))
     load()
-    const off = api.onContactsChanged((id) => id === s.accountId && load())
+    const off = api.onContactsChanged(load)
     return () => {
       live = false
       off()
@@ -46,6 +47,13 @@ export function RecipientsBlock({ session: s, accounts, controls }: Props) {
     () => new Set([...s.to, ...s.cc, ...s.bcc].map((c) => c.email.toLowerCase())),
     [s.to, s.cc, s.bcc]
   )
+
+  // Gone from the list at once; the next load agrees once main has saved it.
+  const hide = (c: Contact) => {
+    const key = c.email.toLowerCase()
+    setContacts((cs) => cs.filter((x) => x.email.toLowerCase() !== key))
+    api.hideContact(s.accountId, c.email).catch((err) => console.error('Could not hide contact:', err))
+  }
 
   const set = (patch: Partial<ComposeSession>) => {
     updateSession(s.id, patch)
@@ -121,6 +129,7 @@ export function RecipientsBlock({ session: s, accounts, controls }: Props) {
         }}
         onChange={(chips, typing) => setField(f, chips, typing)}
         onDropChip={(from, index) => moveChip(from, index, f)}
+        onHide={hide}
       />
       {f === 'to' && (
         <span className="cc-links">

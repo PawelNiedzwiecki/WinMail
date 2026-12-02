@@ -19,6 +19,8 @@ interface Props {
   onChange: (chips: Chip[], typing: string) => void
   /** A chip was dropped here from another field. */
   onDropChip: (from: Field, index: number) => void
+  /** Removes a suggestion for good (Shift+Delete or its ×), e.g. a mistyped address. */
+  onHide: (c: Contact) => void
 }
 
 /** Recipients as chips, with the address being typed after them and suggestions below. */
@@ -74,6 +76,11 @@ export function RecipientField(p: Props) {
       if ((k === 'Enter' || k === 'Tab') && !e.ctrlKey && !e.metaKey) {
         e.preventDefault()
         pick(suggestions[current]!)
+        return
+      }
+      if (k === 'Delete' && e.shiftKey) {
+        e.preventDefault()
+        p.onHide(suggestions[current]!)
         return
       }
       if (k === 'Escape') {
@@ -205,8 +212,22 @@ export function RecipientField(p: Props) {
               <span className="suggest-avatar">{initials(c.name || c.email)}</span>
               <span className="suggest-text">
                 <span className="suggest-name">{c.name || c.email}</span>
-                {c.name && <span className="suggest-email">{c.email}</span>}
+                {(c.name || c.own) && (
+                  <span className="suggest-email">{c.own ? (c.name ? `${c.email} · you` : 'you') : c.email}</span>
+                )}
               </span>
+              <button
+                className="suggest-x"
+                tabIndex={-1}
+                aria-label={`Remove ${c.email} from suggestions`}
+                title="Remove from suggestions (Shift+Delete)"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  p.onHide(c)
+                }}
+              >
+                <X size={12} />
+              </button>
             </li>
           ))}
         </ul>

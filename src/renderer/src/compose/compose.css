@@ -365,6 +365,7 @@
   font-size: 11px;
 }
 .suggest-text {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -382,6 +383,25 @@
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.suggest-x {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: inherit;
+  opacity: 0;
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+/* The row under the pointer is always the active one, so this sits on the accent. */
+.suggest li:hover .suggest-x {
+  opacity: 0.7;
+}
+.suggest-x:hover {
+  opacity: 1 !important;
+  background: rgba(255, 255, 255, 0.2);
 }
 .suggest li.is-active .suggest-name,
 .suggest li.is-active .suggest-email {
