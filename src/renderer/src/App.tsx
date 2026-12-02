@@ -1668,7 +1668,8 @@ export default function App() {
 
   const defaultAccountId = () => {
     if (selection.kind === 'mailbox' || selection.kind === 'label') return selection.accountId
-    return enabled[0]?.id ?? ''
+    const preferred = enabled.find((a) => a.id === settings.defaultAccountId)
+    return preferred?.id ?? enabled[0]?.id ?? ''
   }
 
   const isDraftsBox = (m: MessageSummary) =>

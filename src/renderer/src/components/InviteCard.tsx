@@ -1,4 +1,4 @@
-import { CalendarPlus, Check, HelpCircle, MapPin, Repeat, Users, X } from 'lucide-react'
+import { CalendarPlus, Check, ExternalLink, HelpCircle, MapPin, Repeat, Users, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { CalendarInvite, InviteAnswer } from '@shared/types'
 
@@ -132,6 +132,11 @@ export function InviteCard({ invite: i, onAnswer, onOpen }: Props) {
         {cancelled && <div className="invite-replied">This event was cancelled. Open it in your calendar to remove it.</div>}
 
         <div className="invite-actions">
+          {i.conferenceUrl && (
+            <a className="invite-open invite-join" href={i.conferenceUrl} target="_blank" rel="noopener noreferrer">
+              <ExternalLink size={14} /> Join
+            </a>
+          )}
           {canAnswer && (
             <>
               <span className="invite-going">Going?</span>

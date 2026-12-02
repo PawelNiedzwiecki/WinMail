@@ -47,6 +47,34 @@ function when(t: ICAL.Time | null): string | null {
   return t.toJSDate().toISOString()
 }
 
+const CONFERENCE_HOST = /(^|\.)(meet\.google\.com|teams\.microsoft\.com|zoom\.us|[\w-]+\.zoom\.us)$/i
+
+function safeConferenceUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const raw = value.trim().replace(/\\n/gi, '').replace(/[<>]/g, '')
+  try {
+    const url = new URL(raw)
+    return /^https?:$/.test(url.protocol) && CONFERENCE_HOST.test(url.hostname) ? url.href : null
+  } catch {
+    return null
+  }
+}
+
+function conferenceUrl(ev: ICAL.Event): string | null {
+  const component = ev.component
+  const conference = safeConferenceUrl(component.getFirstPropertyValue('x-google-conference'))
+  if (conference) return conference
+  const url = safeConferenceUrl(component.getFirstPropertyValue('url'))
+  if (url) return url
+  const description = String(component.getFirstPropertyValue('description') ?? '')
+  const links = description.match(/https?:\/\/[^\s<>"']+/gi) ?? []
+  for (const link of links) {
+    const result = safeConferenceUrl(link.replace(/[),.;!?]+$/, ''))
+    if (result) return result
+  }
+  return null
+}
+
 /** What the reading pane shows; null when the part isn't a usable event. `me` are your addresses, lower case. */
 export function parseInvite(text: string, me: string[]): CalendarInvite | null {
   const p = parse(text)
@@ -77,6 +105,7 @@ export function parseInvite(text: string, me: string[]): CalendarInvite | null {
     allDay: ev.startDate.isDate,
     recurring: ev.isRecurring(),
     location: ev.location || null,
+    conferenceUrl: conferenceUrl(ev),
     organizer: organizer?.email ? organizer : null,
     attendees,
     answer,

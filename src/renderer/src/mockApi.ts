@@ -236,6 +236,7 @@ export function createMockApi(): WinMailApi {
           allDay: false,
           recurring: false,
           location: 'Room 4 / https://meet.example.com/design-review',
+          conferenceUrl: 'https://meet.google.com/design-review',
           organizer: { name: 'Jamie Rivera', email: 'jamie.rivera@example.com' },
           attendees: [
             { name: 'Alex Morgan', email: 'alex.morgan@gmail.example', status: 'NEEDS-ACTION' },

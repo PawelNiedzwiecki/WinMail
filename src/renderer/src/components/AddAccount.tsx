@@ -1,6 +1,6 @@
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import { providers, getProvider } from '@shared/providers'
+import { providers, getProvider, providerForEmail } from '@shared/providers'
 import type { Account, AccountInput, AddGoogleResult, ProviderId, ServerConfig } from '@shared/types'
 import type { GoogleClientInfo } from '@shared/googleClient'
 import { api } from '../api'
@@ -32,7 +32,7 @@ export function AddAccount({ existing, initialProvider, onClose, onAdded, onGoog
   const autoStarted = useRef(false)
   const provider = getProvider(providerId)
 
-  const [name, setName] = useState('')
+  const [name, setName] = useState(existing[0]?.name ?? '')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
@@ -96,6 +96,7 @@ export function AddAccount({ existing, initialProvider, onClose, onAdded, onGoog
   }
 
   const duplicate = existing.some((a) => a.email.toLowerCase() === email.trim().toLowerCase())
+  const suggestedProvider = isOther ? providerForEmail(email) : null
   const valid =
     name.trim() &&
     /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) &&
@@ -280,6 +281,14 @@ export function AddAccount({ existing, initialProvider, onClose, onAdded, onGoog
                   onChange={(e) => onEmail(e.target.value)}
                 />
               </Row>
+              {suggestedProvider && suggestedProvider !== 'other' && (
+                <div className="form-hint">
+                  {getProvider(suggestedProvider).name} has a saved setup for this address.{' '}
+                  <button className="text-button" type="button" onClick={() => setProviderId(suggestedProvider)}>
+                    Use {getProvider(suggestedProvider).name} setup
+                  </button>
+                </div>
+              )}
               {isOther && (
                 <Row label="User Name:">
                   <input

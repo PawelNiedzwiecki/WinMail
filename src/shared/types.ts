@@ -204,6 +204,8 @@ export interface CalendarInvite {
   allDay: boolean
   recurring: boolean
   location: string | null
+  /** Video conference link from the event URL, conference property, or description. */
+  conferenceUrl: string | null
   organizer: Address | null
   attendees: InviteAttendee[]
   /** Your answer: as the invitation has it, or the last one sent from WinMail. */
@@ -584,6 +586,8 @@ export interface Settings {
   /** Ask before moving messages to the Bin. */
   confirmDelete: boolean
   composeFormat: ComposeFormat
+  /** Account used for new messages when no mailbox account is selected. */
+  defaultAccountId?: string
   /** Turn animations off in the app; Windows' own "Animation effects" setting also applies. */
   reduceMotion: boolean
   templates: Template[]
@@ -637,6 +641,7 @@ export const DEFAULT_SETTINGS: Settings = {
   inboxCategories: true,
   confirmDelete: false,
   composeFormat: 'rich',
+  defaultAccountId: '',
   reduceMotion: false,
   templates: [],
   contentOptIns: NO_OPT_INS,
