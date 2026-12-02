@@ -1371,21 +1371,17 @@ export class MailService {
     return list
   }
 
+  /**
+   * A message's body, read without marking it read (the body is fetched with BODY.PEEK). Whoever shows it marks it
+   * read with `setFlags`, as Settings > General > Mark as read says.
+   */
   async getMessage(accountId: string, path: string, uid: number, uidValidity?: string): Promise<MessageDetail> {
-    // Opened before: no connection needed, so it works offline. A message that was unread when it was saved is
-    // marked read on the server in the background.
+    // Opened before: no connection needed, so it works offline.
     const saved = this.cache.body(accountId, path, uid)
     const usable = saved && (uidValidity === undefined || saved.uidValidity === uidValidity)
     // Saved before WinMail read invitations: fetched again once so the event shows, or the saved copy if offline.
     const recheck = usable && saved.detail.invite === undefined && saved.detail.attachments.some(isCalendarAttachment)
-    if (usable && !recheck) {
-      if (!saved.wasSeen) {
-        this.setFlags(accountId, path, [uid], { seen: true }, saved.uidValidity).catch((err) =>
-          console.error('[imap] could not mark as read:', err instanceof Error ? err.message : err)
-        )
-      }
-      return saved.detail
-    }
+    if (usable && !recheck) return saved.detail
     const fetched = this.fetchMessage(accountId, path, uid)
     return recheck ? fetched.catch(() => saved.detail) : fetched
   }
@@ -1401,7 +1397,6 @@ export class MailService {
       if (!m || !m.source) throw new Error('Message not found. It may have been moved.')
       this.lastSource = { key: `${accountId}|${path}|${c.mailbox && c.mailbox.uidValidity}|${uid}`, source: m.source }
       const p = await simpleParser(m.source)
-      if (!m.flags?.has('\\Seen')) await c.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true })
 
       const text = p.text ?? (p.html ? htmlToText(p.html) : '')
       const refs = p.references ? (Array.isArray(p.references) ? p.references : [p.references]) : []
@@ -1419,7 +1414,7 @@ export class MailService {
         preview: makePreview(text),
         date: (p.date ?? new Date(m.internalDate ?? Date.now())).toISOString(),
         arrivedAt: m.internalDate ? new Date(m.internalDate).toISOString() : undefined,
-        seen: true,
+        seen: m.flags?.has('\\Seen') ?? false,
         flagged: m.flags?.has('\\Flagged') ?? false,
         hasAttachments: hasAttachments(m.bodyStructure),
         html: p.html || null,

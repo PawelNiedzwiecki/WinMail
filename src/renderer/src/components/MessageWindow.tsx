@@ -1,5 +1,6 @@
 import { Printer } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { markReadDelay } from '@shared/reading'
 import { DEFAULT_SETTINGS, type InviteAnswer, type MessageDetail, type MessageSummary, type Settings } from '@shared/types'
 import { api } from '../api'
 import { setComposeEnv } from '../compose/actions'
@@ -29,6 +30,7 @@ export default function MessageWindowApp() {
 
   useEffect(() => {
     let alive = true
+    let markTimer: number | undefined
     void (async () => {
       const [payload, accounts, saved] = await Promise.all([
         api.messageWindowPayload(),
@@ -54,12 +56,28 @@ export default function MessageWindowApp() {
       setSettings(saved)
       setSummary(payload)
       api.getMessage(payload.accountId, payload.mailbox, payload.uid, payload.uidValidity).then(
-        (d) => alive && setDetail(d),
+        (d) => {
+          if (!alive) return
+          setDetail(d)
+          // Marked read as Settings > General > Mark as read says, as in the reading pane.
+          const delay = markReadDelay(saved.markRead)
+          if (d.seen || delay === null) return
+          const mark = () => {
+            if (!alive) return
+            setDetail((x) => (x ? { ...x, seen: true } : x))
+            api
+              .setFlags(payload.accountId, payload.mailbox, [payload.uid], { seen: true }, payload.uidValidity)
+              .catch((e) => toast({ text: errText(e), tone: 'error' }))
+          }
+          if (delay === 0) mark()
+          else markTimer = window.setTimeout(mark, delay)
+        },
         (e) => alive && setError(errText(e))
       )
     })()
     return () => {
       alive = false
+      window.clearTimeout(markTimer)
     }
   }, [])
 

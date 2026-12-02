@@ -8,6 +8,7 @@ import {
   ImageIcon,
   Inbox,
   Keyboard,
+  MailOpen,
   MessagesSquare,
   RefreshCw,
   HardDrive,
@@ -30,7 +31,7 @@ import {
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Backdrop, panelExit, useModalEscape } from './Backdrop'
-import type { Account, AccountLabels, Appearance, ComposeFormat, ContactsStatus, ListDensity, MessageAppearance, Settings } from '@shared/types'
+import type { Account, AccountLabels, Appearance, ComposeFormat, ContactsStatus, ListDensity, MarkReadMode, MessageAppearance, Settings } from '@shared/types'
 import { CONTENT_FEATURES, CONTENT_FEATURE_IDS } from '@shared/contentFeatures'
 import { getProvider } from '@shared/providers'
 import { api } from '../api'
@@ -86,7 +87,7 @@ interface PageDef {
 }
 
 const PAGE_DEFS: Record<SettingsTab, PageDef> = {
-  general: { id: 'general', label: 'General', icon: SlidersHorizontal, tile: '#6e6e73', keywords: 'check new mail inbox conversation categories delete bin privacy remote images storage cache' },
+  general: { id: 'general', label: 'General', icon: SlidersHorizontal, tile: '#6e6e73', keywords: 'check new mail inbox conversation categories delete bin mark read unread privacy remote images storage cache' },
   delivery: { id: 'delivery', label: 'Delivery', icon: Clock, tile: '#0a84ff', keywords: 'batched brief vip hold times' },
   notifications: { id: 'notifications', label: 'Notifications', icon: Bell, tile: '#e5484d', keywords: 'alerts sound quiet hours' },
   labels: { id: 'labels', label: 'Labels', icon: Tag, tile: '#ef6c1a', keywords: 'tags colours folders' },
@@ -300,6 +301,25 @@ function GeneralPage({ settings, onChange }: PageProps) {
             label="Confirm before deleting"
             checked={settings.confirmDelete}
             onChange={(confirmDelete) => onChange({ ...settings, confirmDelete })}
+          />
+        </Item>
+      </Group>
+
+      <Group title="Reading">
+        <Item
+          icon={MailOpen}
+          title="Mark as read"
+          description="When a message you open is marked read. Moving on before then leaves it unread."
+        >
+          <Select
+            aria-label="Mark as read"
+            value={settings.markRead}
+            onChange={(markRead: MarkReadMode) => onChange({ ...settings, markRead })}
+            options={[
+              { value: 'shown', label: 'When shown' },
+              { value: 'delay', label: 'After 2 seconds' },
+              { value: 'manual', label: 'Only by hand' }
+            ]}
           />
         </Item>
       </Group>

@@ -106,6 +106,7 @@ import { OfflineNote, ProblemList } from './components/ProblemNote'
 import { looksOffline, type AccountProblem } from '@shared/errors'
 import { useOnline } from './useOnline'
 import { makeBrief } from '@shared/brief'
+import { markReadDelay } from '@shared/reading'
 import { formatWhen } from './compose/schedule'
 import { groupThreads, type Thread } from './threads'
 import { applyReduceMotion, dur, ease } from './motion'
@@ -1246,6 +1247,18 @@ export default function App() {
   const patchMessage = (key: string, patch: Partial<MessageSummary>) => patchMessages(new Set([key]), patch)
 
   const detailReq = useRef(0)
+  /** Marks the message on screen read once it has been shown long enough (Settings > General > Mark as read). */
+  const markReadTimer = useRef<number | undefined>(undefined)
+
+  /** Marks a shown message read, with the rest of its conversation: opening a conversation reads all of it, as in Gmail. */
+  const markShownRead = (m: MessageSummary) => {
+    const unread = withThread([m]).filter((x) => !x.seen)
+    if (!unread.length) return
+    patchMessages(new Set(unread.map((x) => x.key)), { seen: true })
+    unread.forEach((x) => adjustUnseen(x, -1))
+    for (const g of byFolder(unread)) void api.setFlags(g.accountId, g.mailbox, g.uids, { seen: true }, g.uidValidity).catch(showError)
+  }
+
   // A layout effect, so a cached message is on screen in the same frame as the selection.
   useLayoutEffect(() => {
     setDetail(null)
@@ -1258,29 +1271,28 @@ export default function App() {
     const t = window.setTimeout(async () => {
       try {
         let d: MessageDetail
-        if (cached) {
-          d = { ...cached, ...selected }
-          // getMessage is what marks a message read, so a cached one is marked here instead.
-          if (!selected.seen) void api.setFlags(selected.accountId, selected.mailbox, [selected.uid], { seen: true }, selected.uidValidity).catch(showError)
-        } else {
+        if (cached) d = { ...cached, ...selected }
+        else {
+          // getMessage never marks a message read; that is left to the setting below.
           d = await api.getMessage(selected.accountId, selected.mailbox, selected.uid, selected.uidValidity)
           cacheDetail(d)
+          d = { ...d, seen: selected.seen, flagged: selected.flagged }
         }
         if (req !== detailReq.current) return
         setDetail(d)
-        // Opening a conversation reads all of it, as in Gmail; getMessage already marked this one.
-        const unread = withThread([selected]).filter((m) => !m.seen)
-        if (unread.length) {
-          patchMessages(new Set(unread.map((m) => m.key)), { seen: true })
-          unread.forEach((m) => adjustUnseen(m, -1))
-          const others = unread.filter((m) => m.key !== selected.key)
-          for (const g of byFolder(others)) void api.setFlags(g.accountId, g.mailbox, g.uids, { seen: true }, g.uidValidity).catch(showError)
-        }
+        const delay = markReadDelay(settings.markRead)
+        if (delay === null) return
+        // Arrowing on, or opening another folder, cancels it (the cleanup below).
+        if (delay === 0) markShownRead(selected)
+        else markReadTimer.current = window.setTimeout(() => req === detailReq.current && markShownRead(selected), delay)
       } catch (e) {
         if (req === detailReq.current) setDetailError(errMsg(e))
       }
     }, 120) // small delay so arrowing through the list doesn't fetch every message
-    return () => window.clearTimeout(t)
+    return () => {
+      window.clearTimeout(t)
+      window.clearTimeout(markReadTimer.current)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.key, multi])
 

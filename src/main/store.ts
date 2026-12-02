@@ -165,6 +165,7 @@ function withDefaults(s: Partial<Settings> | undefined): Settings {
     batchDelivery: s?.batchDelivery === true,
     deliveryTimes: normaliseTimes(s?.deliveryTimes),
     vips: normaliseVips(s?.vips),
+    markRead: s?.markRead === 'delay' || s?.markRead === 'manual' ? s.markRead : 'shown',
     brief: s?.brief !== false,
     morningBriefNotify: s?.morningBriefNotify !== false,
     newsletters: s?.newsletters === true,
