@@ -45,7 +45,7 @@ export interface Confirm {
   text: string
   ok: string
   /** What OK does. */
-  kind: 'send-empty' | 'send-no-attachment' | 'close-unsaved'
+  kind: 'send-empty' | 'send-no-subject' | 'send-no-attachment' | 'close-unsaved'
   /** Second button next to Cancel, e.g. "Attach files…". */
   alt?: { label: string; kind: 'attach' }
   /** Set when Schedule send asked: OK schedules for this time (ISO) instead of sending now. */

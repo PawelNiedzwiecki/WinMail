@@ -12,7 +12,7 @@ import { api } from '../api'
 import { dismiss, toast } from '../toasts'
 import { parseList, switchedRecipients } from './addresses'
 import * as autosave from './autosave'
-import { blockingProblem, confirmations } from './checks'
+import { answeredThrough, blockingProblem, confirmations } from './checks'
 import { maxOpen } from './dockLayout'
 import { insertHtml, insertText } from './editorCommands'
 import { commitTyping, toInput } from './input'
@@ -872,7 +872,7 @@ export function answerConfirm(id: string, choice: 'ok' | 'alt' | 'cancel'): void
   if (!c || choice === 'cancel') return
   if (choice === 'alt' && c.alt?.kind === 'attach') return void pickAttachments(id)
   if (c.kind === 'close-unsaved') return void close(id, true)
-  const skip = [...(c.kind === 'send-no-attachment' ? ['send-empty' as const] : []), c.kind]
+  const skip = answeredThrough(c.kind)
   if (c.scheduleAt) return void schedule(id, new Date(c.scheduleAt), skip)
   void send(id, skip)
 }

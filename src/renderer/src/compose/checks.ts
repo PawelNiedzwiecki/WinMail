@@ -46,13 +46,14 @@ export function confirmations(s: ComposeSession, ownText: string, scheduleAt?: D
   const out: Confirm[] = []
   const ok = scheduleAt ? 'Schedule Anyway' : 'Send Anyway'
   const when = scheduleAt ? { scheduleAt: scheduleAt.toISOString() } : {}
-  if (!s.subject.trim() && !ownText.trim()) {
-    out.push({
-      kind: 'send-empty',
-      text: `${scheduleAt ? 'Schedule' : 'Send'} this message without a subject or text?`,
-      ok,
-      ...when
-    })
+  const verb = scheduleAt ? 'Schedule' : 'Send'
+  if (!s.subject.trim()) {
+    // Replies come with "Re:", so this asks about new messages, or a reply whose subject was cleared.
+    out.push(
+      ownText.trim()
+        ? { kind: 'send-no-subject', text: `${verb} this message without a subject?`, ok, ...when }
+        : { kind: 'send-empty', text: `${verb} this message without a subject or text?`, ok, ...when }
+    )
   }
   if (!s.attachments.length && MENTIONS_ATTACHMENT.test(ownText)) {
     out.push({
@@ -64,4 +65,13 @@ export function confirmations(s: ComposeSession, ownText: string, scheduleAt?: D
     })
   }
   return out
+}
+
+/** Questions in the order they are asked. */
+const ORDER: Confirm['kind'][] = ['send-empty', 'send-no-subject', 'send-no-attachment']
+
+/** Send Anyway on one question: it and the ones asked before it are answered. */
+export function answeredThrough(kind: Confirm['kind']): Confirm['kind'][] {
+  const i = ORDER.indexOf(kind)
+  return i < 0 ? [kind] : ORDER.slice(0, i + 1)
 }
