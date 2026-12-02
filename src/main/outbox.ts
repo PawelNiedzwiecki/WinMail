@@ -172,7 +172,7 @@ export class Outbox {
       })
       await rm(join(this.store.outboxDir, id), { recursive: true, force: true })
       this.sent(item.input, messageId)
-      this.event({ id, kind, state: 'sent' })
+      this.event({ id, kind, state: 'sent', messageId })
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err)
       if (delivered) {

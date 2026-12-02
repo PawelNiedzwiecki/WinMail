@@ -256,6 +256,7 @@ export function registerIpc(
     return waiting.longer(id, days)
   })
   handle('waiting:message', (id: string) => waiting.message(id))
+  handle('mail:findSent', (id: string, messageId: string) => mail.findSent(id, messageId))
 
   handle('delivery:state', () => deliveries.state())
   handle('delivery:now', () => deliveries.deliverNow())

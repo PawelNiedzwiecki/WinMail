@@ -43,6 +43,7 @@ export default function MessageWindowApp() {
         defaultAccountId: () => payload.accountId,
         refreshIfShowing: () => {},
         selectMailbox: () => {},
+        openMessage: () => {},
         setSettings: () => {},
         focusList: () => {},
         selectedKey: () => null

@@ -49,6 +49,8 @@ export interface ComposeEnv {
   /** Reloads the message list if it shows that account's mailbox of that kind. */
   refreshIfShowing(accountId: string, use: SpecialUse): void
   selectMailbox(accountId: string, use: SpecialUse): void
+  /** Shows a message selected in its folder. */
+  openMessage(m: MessageSummary): void
   setSettings(s: Settings): void
   /** Focus back to the message list, after a card closes. */
   focusList(): void
@@ -792,16 +794,24 @@ export function startComposeEvents(): () => void {
     queued.delete(e.id)
     autosave.forget(q.sessionId)
     removeSession(q.sessionId)
+    const messageId = e.messageId
     toast({
       id: q.toastId,
       text: 'Message sent',
-      actions: [{ label: 'View Message', run: () => env.selectMailbox(q.accountId, 'sent') }]
+      actions: [{ label: 'View Message', run: () => void viewSent(q.accountId, messageId) }]
     })
     env.refreshIfShowing(q.accountId, 'sent')
     env.refreshIfShowing(q.accountId, 'drafts')
   })
   void collectFailed()
   return off
+}
+
+/** "View Message" after sending: the sent copy selected in Sent, or just the folder when it can't be found. */
+async function viewSent(accountId: string, messageId: string | undefined): Promise<void> {
+  const found = messageId ? await api.findSent(accountId, messageId).catch(() => null) : null
+  if (found) env.openMessage(found)
+  else env.selectMailbox(accountId, 'sent')
 }
 
 /**

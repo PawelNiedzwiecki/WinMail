@@ -85,7 +85,8 @@ Defined in `src/shared/types.ts` (`WinMailApi`), bridged in `src/preload/index.t
 | saveAttachment | `mail:saveAttachment` | Save dialog + write |
 | answerInvite / openInvite | `mail:answerInvite`, `mail:openInvite` | RSVP to a calendar invitation (iMIP REPLY to the organiser); open its .ics in the default calendar app |
 | send | `mail:send` | SMTP send (+ append to Sent where needed) |
-| queueSend / cancelScheduled / takeFailedSends / onOutbox | `outbox:queue`, `outbox:cancel`, `outbox:takeFailed`, event `outbox:event` | Undo send: held for `undoSendSec`, then sent; failures come back once |
+| queueSend / cancelScheduled / takeFailedSends / onOutbox | `outbox:queue`, `outbox:cancel`, `outbox:takeFailed`, event `outbox:event` | Undo send: held for `undoSendSec`, then sent; failures come back once. A sent event carries the Message-ID |
+| findSent | `mail:findSent` | A sent message's copy in Sent (All Mail on Gmail) by Message-ID, for View Message after sending |
 | addDroppedFiles / saveClipboardImage | `compose:addFiles`, `compose:saveImage` | Attach dropped files or a pasted image (paths are checked in main) |
 | showEmojiPanel / onCloseRequested / closeReady | `app:emoji`, `app:close-requested`, `app:close-ready` | Emoji picker; save drafts before the window closes |
 | listContacts / contactsStatus / onContactsChanged | `contacts:*` | Autocomplete |

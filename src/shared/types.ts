@@ -454,6 +454,8 @@ export interface OutboxEvent {
   kind: OutboxKind
   state: 'sent' | 'failed'
   error?: string
+  /** The Message-ID a sent message went out with, to find its copy in Sent. */
+  messageId?: string
 }
 
 /** An undo-send message that could not be sent, handed back once so Compose can reopen it. */
@@ -776,6 +778,8 @@ export interface WinMailApi {
   waitLonger(id: string, days: number): Promise<WaitingInfo>
   /** The sent copy of a waited-for message, found in Sent by its Message-ID; null if it is not there. */
   waitingMessage(id: string): Promise<MessageSummary | null>
+  /** A sent message's copy in Sent (or All Mail on Gmail), by Message-ID; null when it isn't there (yet). */
+  findSent(accountId: string, messageId: string): Promise<MessageSummary | null>
   onWaitingChanged(cb: () => void): () => void
   /** A nudge notification was clicked. */
   onWaitingOpen(cb: (e: WaitingOpenEvent) => void): () => void

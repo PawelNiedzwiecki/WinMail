@@ -97,6 +97,7 @@ const api: WinMailApi = {
   restoreWaiting: (item) => call('waiting:restore', item),
   waitLonger: (id, days) => call('waiting:longer', id, days),
   waitingMessage: (id) => call('waiting:message', id),
+  findSent: (id, messageId) => call('mail:findSent', id, messageId),
   onWaitingChanged: (cb) => on('waiting:changed', cb),
   onWaitingOpen: (cb) => on('waiting:open', cb),
   getDelivery: () => call('delivery:state'),

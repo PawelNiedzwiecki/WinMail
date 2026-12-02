@@ -44,6 +44,7 @@ export default function PopoutApp() {
         defaultAccountId: () => payload.session.accountId,
         refreshIfShowing: () => {},
         selectMailbox: () => {},
+        openMessage: () => {},
         setSettings: (next) => {
           setSettings(next)
           void saveTemplatesFromPopout(next.templates).then(setSettings, (e) =>
