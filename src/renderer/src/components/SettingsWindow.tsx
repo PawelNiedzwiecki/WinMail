@@ -30,7 +30,8 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import { motion } from 'motion/react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useModalDialog } from '../useModalDialog'
 import { Backdrop, panelExit, useModalEscape } from './Backdrop'
 import type { Account, AccountLabels, Appearance, ComposeFormat, ContactsStatus, ListDensity, MarkReadMode, MessageAppearance, Settings } from '@shared/types'
 import { CONTENT_FEATURES, CONTENT_FEATURE_IDS } from '@shared/contentFeatures'
@@ -128,9 +129,20 @@ export function SettingsWindow(p: Props) {
     .slice(0, 2)
     .map((w) => w[0]!.toUpperCase())
     .join('')
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useModalDialog(dialogRef)
   return (
     <Backdrop onMouseDown={p.onClose}>
-      <motion.div {...panelExit} className="st-window" role="dialog" aria-label="Settings" onMouseDown={(e) => e.stopPropagation()}>
+      <motion.div
+        ref={dialogRef}
+        {...panelExit}
+        className="st-window"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Settings"
+        tabIndex={-1}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         <nav className="st-nav" aria-label="Settings sections">
           <label className="st-search">
             <Search size={14} strokeWidth={2} aria-hidden />
@@ -562,13 +574,32 @@ function ShortcutsPage({ settings, onChange }: PageProps) {
         </div>
       </Group>
 
+      <Group title="Message list and reading">
+        <KeyRow keys={[['↑'], ['↓']]} action="Previous / next message" />
+        <KeyRow keys={[['Shift', '↑'], ['Shift', '↓']]} action="Extend selection" />
+        <KeyRow keys={[['PageUp'], ['PageDown']]} action="Previous / next page" />
+        <KeyRow keys={[['Home'], ['End']]} action="First / last message" />
+        <KeyRow keys={[['Enter']]} action="Open message in a window" />
+        <KeyRow keys={[['Space'], ['Shift', 'Space']]} action="Scroll message down / up" />
+        <KeyRow keys={[['Ctrl', 'A']]} action="Select all messages" />
+        <KeyRow keys={[['Esc']]} action="Clear selection or search" />
+        <KeyRow keys={[['Backspace']]} action="Archive" />
+        <KeyRow keys={[['Del']]} action="Delete" />
+        <KeyRow keys={[['Ins']]} action="Flag / unflag" />
+        <KeyRow keys={[['Ctrl', 'Q'], ['Ctrl', 'U']]} action="Mark as read / unread" />
+        <KeyRow keys={[['Ctrl', 'Z']]} action="Undo" />
+      </Group>
+
       <Group title="Always available">
         <KeyRow keys={[['Ctrl', 'N']]} action="New message" />
         <KeyRow keys={[['Ctrl', 'R'], ['Ctrl', 'Shift', 'R'], ['Ctrl', 'Shift', 'F']]} action="Reply / Reply all / Forward" />
         <KeyRow keys={[['Ctrl', 'F']]} action="Search" />
+        <KeyRow keys={[['F5']]} action="Get new mail" />
+        <KeyRow keys={[['?'], ['F1']]} action="Keyboard shortcuts" />
         <KeyRow keys={[['Ctrl', ',']]} action="Settings" />
         <KeyRow keys={[['Ctrl', '.']]} action="Next open message" />
         <KeyRow keys={[['Ctrl', 'Enter']]} action="Send" />
+        <KeyRow keys={[['Ctrl', 'Shift', 'Enter']]} action="Send and archive (reply)" />
         <KeyRow keys={[['Ctrl', 'S']]} action="Save draft" />
         <KeyRow keys={[['Esc'], ['Ctrl', 'W']]} action="Save and close a message" />
         <KeyRow keys={[['Ctrl', 'Shift', 'D']]} action="Discard draft" />

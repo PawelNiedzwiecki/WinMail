@@ -41,7 +41,7 @@ export function Toolbar(p: Props) {
         <SquarePen size={15} />
         Compose
       </button>
-      <TbButton title="Get New Mail" disabled={!p.hasAccounts} onClick={p.onRefresh}>
+      <TbButton title="Get New Mail (F5)" disabled={!p.hasAccounts} onClick={p.onRefresh}>
         <RefreshCw
           size={16}
           className={spinning ? 'spin' : ''}

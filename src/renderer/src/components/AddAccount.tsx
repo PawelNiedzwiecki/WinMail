@@ -4,6 +4,7 @@ import { providers, getProvider, providerForEmail } from '@shared/providers'
 import type { Account, AccountInput, AddGoogleResult, ProviderId, ServerConfig } from '@shared/types'
 import type { GoogleClientInfo } from '@shared/googleClient'
 import { api } from '../api'
+import { useModalDialog } from '../useModalDialog'
 import { Backdrop, panelExit, useModalEscape } from './Backdrop'
 import { Row, ServerFields, guessServers } from './forms'
 import { ProviderLogo } from './ProviderLogo'
@@ -151,13 +152,19 @@ export function AddAccount({ existing, initialProvider, onClose, onAdded, onGoog
     }
   }
 
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useModalDialog(dialogRef)
+
   return (
     <Backdrop onMouseDown={() => !busy && onClose()}>
       <motion.div
+        ref={dialogRef}
         {...panelExit}
         className="sheet"
         role="dialog"
+        aria-modal="true"
         aria-label="Add Account"
+        tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && step === 'details') (oauth ? (googleClient?.source === 'none' ? () => {} : googleSignIn) : signIn)()
