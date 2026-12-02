@@ -99,6 +99,8 @@ const PAGE_DEFS: Record<SettingsTab, PageDef> = {
   accounts: { id: 'accounts', label: 'Accounts', icon: AtSign, tile: '#0a84ff', keywords: 'add email servers imap smtp signature' }
 }
 
+export const SETTINGS_TABS = Object.keys(PAGE_DEFS) as SettingsTab[]
+
 const NAV_GROUPS: { title: string; ids: SettingsTab[] }[] = [
   { title: 'Mail', ids: ['general', 'delivery', 'notifications', 'labels'] },
   { title: 'Reading and writing', ids: ['magazine', 'composing', 'shortcuts'] },

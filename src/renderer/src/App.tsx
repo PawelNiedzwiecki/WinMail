@@ -87,7 +87,7 @@ import { isKey, KEYS } from './compose/keys'
 import { selectedInMessage } from './compose/selection'
 import { useSessionList, type ReplyMode } from './compose/sessions'
 import { AddAccount } from './components/AddAccount'
-import { SettingsWindow, type SettingsTab } from './components/SettingsWindow'
+import { SETTINGS_TABS, SettingsWindow, type SettingsTab } from './components/SettingsWindow'
 import { Welcome } from './components/Welcome'
 import { ContextMenu, type MenuItem } from './components/ContextMenu'
 import { ToastStack } from './components/ToastStack'
@@ -108,6 +108,7 @@ import { useOnline } from './useOnline'
 import { makeBrief } from '@shared/brief'
 import { markReadDelay } from '@shared/reading'
 import { restorableSelection } from './listPlace'
+import { UI_KEYS, loadUi, parseBool, parseChoice, parseSelection, saveUi, selectionExists } from './uiState'
 import { formatWhen } from './compose/schedule'
 import { groupThreads, type Thread } from './threads'
 import { applyReduceMotion, dur, ease } from './motion'
@@ -365,6 +366,13 @@ export default function App() {
   const [remoteKeys, setRemoteKeys] = useState<Set<string>>(new Set())
   const [aiAvailable, setAiAvailable] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null)
+  // Settings opens on the page you last had open, across restarts too.
+  const lastSettingsTab = useRef<SettingsTab>(loadUi(UI_KEYS.settingsTab, parseChoice(SETTINGS_TABS)) ?? 'general')
+  useEffect(() => {
+    if (!settingsTab) return
+    lastSettingsTab.current = settingsTab
+    saveUi(UI_KEYS.settingsTab, settingsTab)
+  }, [settingsTab])
   /** The account Settings opens on, from "Sign in again" on a password account. */
   const [settingsAccount, setSettingsAccount] = useState<string | null>(null)
   const online = useOnline()
@@ -382,7 +390,8 @@ export default function App() {
   /** Gmail inbox tab; null shows the whole inbox. */
   const [category, setCategory] = useState<GmailCategory | null>(null)
   /** The list shows only unread messages (the "Unread" filter in its header). */
-  const [unreadOnly, setUnreadOnly] = useState(false)
+  const [unreadOnly, setUnreadOnly] = useState(() => loadUi(UI_KEYS.unreadOnly, parseBool) ?? false)
+  useEffect(() => saveUi(UI_KEYS.unreadOnly, unreadOnly), [unreadOnly])
   /** Server search results; null while the search box is empty. */
   const [searchResults, setSearchResults] = useState<MessageSummary[] | null>(null)
   const [searching, setSearching] = useState(false)
@@ -681,8 +690,15 @@ export default function App() {
       const seeded: Record<string, MailboxInfo[]> = {}
       for (const [id, boxes] of saved) if (boxes) seeded[id] = boxes
       setMailboxes((m) => ({ ...seeded, ...m }))
+      // The folder open when WinMail last closed, unless its account or folder is gone.
+      const last = loadUi(UI_KEYS.selection, parseSelection)
+      if (last && last.kind !== 'all-inboxes' && selectionExists(last, list, seeded) && (last.kind !== 'magazine' || s.newsletters)) {
+        setSelection(last)
+      }
       setReady(true)
       await loadMailboxes(list)
+      // Checked again against the folders and labels the servers just listed.
+      setRestoreCheck(true)
     })().catch(showError)
   }, [loadAccounts, loadMailboxes])
 
@@ -747,6 +763,17 @@ export default function App() {
     setCategory(null)
     setSelection(s)
   }
+
+  useEffect(() => {
+    if (ready) saveUi(UI_KEYS.selection, selection)
+  }, [ready, selection])
+  const [restoreCheck, setRestoreCheck] = useState(false)
+  useEffect(() => {
+    if (!restoreCheck) return
+    setRestoreCheck(false)
+    if (!selectionExists(selection, accounts, mailboxes, labelSets)) select({ kind: 'all-inboxes' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restoreCheck])
 
   // Scheduled sends, for the sidebar entry.
   useEffect(() => {
@@ -1989,7 +2016,7 @@ export default function App() {
       const typing = inCompose || t.isContentEditable || !!t.closest?.('input, textarea, select')
       if (isKey(e, KEYS.settings)) {
         e.preventDefault()
-        setSettingsTab('general')
+        setSettingsTab(lastSettingsTab.current)
       } else if (isKey(e, KEYS.newMessage)) {
         e.preventDefault()
         newMessage()
@@ -2176,7 +2203,7 @@ export default function App() {
         onSignIn={(id) => void signInAgain(id)}
         selection={selection}
         onSelect={select}
-        onOpenSettings={() => setSettingsTab('general')}
+        onOpenSettings={() => setSettingsTab(lastSettingsTab.current)}
         onAddAccount={() => setAdding(true)}
         scheduledCount={scheduled.length}
         onOpenScheduled={() => setDialog({ kind: 'scheduled' })}
