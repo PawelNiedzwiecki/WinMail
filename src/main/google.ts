@@ -2,6 +2,7 @@ import { BrowserWindow, shell } from 'electron'
 import { createHash, randomBytes } from 'crypto'
 import { createServer, type ServerResponse } from 'http'
 import type { AddressInfo } from 'net'
+import { REAUTH_MESSAGE } from '../shared/errors'
 import type { GoogleClientCredentials, GoogleClientInfo } from '../shared/googleClient'
 
 // The OAuth client built into this copy of WinMail: set in .env.local for dev builds, by CI for releases (see README).
@@ -59,7 +60,6 @@ const SIGN_IN_TIMEOUT_MS = 5 * 60_000
 /** Refresh access tokens this long before Google says they expire. */
 const EXPIRY_MARGIN_MS = 60_000
 
-export const REAUTH_MESSAGE = 'Google sign-in expired or was revoked. Sign in again in Settings > Accounts.'
 
 export interface GoogleSignIn {
   /** The client the sign-in went through; saved on the account. */

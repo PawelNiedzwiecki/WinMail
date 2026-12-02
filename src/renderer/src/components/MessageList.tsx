@@ -35,7 +35,8 @@ interface Props {
   switching?: boolean
   /** Background activity shown in the footer, e.g. "Checking for new mail…". */
   status?: { text: string; busy: boolean } | null
-  error: string | null
+  /** Errors or the Offline note above the rows; null when there is nothing to say. */
+  error: ReactNode
   /** account id -> label, shown on rows in the unified inbox */
   accountLabels?: Record<string, string>
   /** Older messages exist on the server beyond what is loaded. */
@@ -118,7 +119,7 @@ export function MessageList(p: Props) {
         )}
       </header>
       {p.tabs}
-      {p.error && <div className="list-error">{p.error}</div>}
+      {p.error}
       <div className="list-scroll" role="listbox" aria-multiselectable tabIndex={-1} onScroll={onScroll}>
         {showSkeleton && <ListSkeleton previewLines={p.previewLines} />}
         {!p.loading && p.messages.length === 0 && !p.error && (

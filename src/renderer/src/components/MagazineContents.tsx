@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, MailMinus } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { MessageSummary } from '@shared/types'
 import { arrivedOf, issueTitle, type IssueGroup } from '@shared/newsletters'
 import { formatListDate } from '../format'
@@ -16,7 +16,8 @@ interface Props {
   loading: boolean
   switching?: boolean
   status?: { text: string; busy: boolean } | null
-  error: string | null
+  /** Errors or the Offline note above the rows; null when there is nothing to say. */
+  error: ReactNode
   /** account id -> name, on each card when more than one account is enabled. */
   accountLabels?: Record<string, string>
   onSelect: (key: string, mods?: { toggle: boolean; range: boolean }) => void
@@ -98,7 +99,7 @@ export function MagazineContents(p: Props) {
           </button>
         </div>
       </header>
-      {p.error && <div className="list-error">{p.error}</div>}
+      {p.error}
       <div className="list-scroll mag-scroll" ref={scrollRef} role="listbox" aria-label={title} aria-multiselectable tabIndex={-1}>
         {showSkeleton && <MagazineSkeleton />}
         {!showSkeleton && !p.loading && !group && !p.error && (

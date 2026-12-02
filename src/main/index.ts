@@ -28,6 +28,7 @@ import { isHeld } from '../shared/delivery'
 import { cleanTemp } from './attachments'
 import { loadWindowState, trackWindowState } from './windowState'
 import { createTray } from './tray'
+import { watchConnectivity } from './connectivity'
 import { readMailto } from '../shared/mailto'
 import type { MailtoEvent, MessageSummary, OpenMessageEvent, Settings, WaitingInfo, WaitingOpenEvent } from '../shared/types'
 // Copied next to the build output, so it is there in dev and in the installed app alike.
@@ -606,6 +607,8 @@ if (!app.requestSingleInstanceLock()) {
     }
     setTimeout(tick, CONTACTS_SCAN_DELAY_MS)
     setInterval(tick, TIMER_MS)
+    // After sleep or a network change, reconnect at once so IDLE watches the Inbox again; the window reloads when it does.
+    watchConnectivity(() => mailService.reconnectAll())
     registerPopouts()
     // Started at sign-in: stay in the tray, unless there is no tray to come back from or a warning to show.
     const startHidden = process.argv.includes(HIDDEN_ARG) && !!tray && !store.recoveredFrom

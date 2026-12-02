@@ -6,6 +6,7 @@ import {
   type MessageStructureObject,
   type SearchObject
 } from 'imapflow'
+import { net } from 'electron'
 import nodemailer from 'nodemailer'
 import MailComposer from 'nodemailer/lib/mail-composer'
 import type Mail from 'nodemailer/lib/mailer'
@@ -63,12 +64,19 @@ import {
 import { decodeCharset, decodeTransfer, htmlToText, makePreview } from './text'
 import { headerValue, isReplyHeaders, messageIds, parentIds } from './headers'
 import { imapNeedsCheck, keepImap, toGmailQuery, toImapSearch } from './query'
-import { GoogleTokens, REAUTH_MESSAGE, signIn as googleSignIn, type GoogleSignIn } from './google'
+import { GoogleTokens, signIn as googleSignIn, type GoogleSignIn } from './google'
+import { errorKind, friendlyError as describeError, isAuthError } from '../shared/errors'
 import { TEMP_ROOT } from './attachments'
 import { buildReply, findCalendarPart, isInlineCalendar, parseInvite } from './calendar'
 
 /** Either a password or an OAuth access token (XOAUTH2). */
 export type Creds = Pick<Account, 'imap' | 'smtp' | 'username'> & { password?: string; accessToken?: string }
+
+/** IDLE is restarted this often; see `imapClient`. */
+const MAX_IDLE_MS = 10 * 60_000
+
+/** Waits before reopening a connection the server or the network dropped, growing with each failed try. */
+const RECONNECT_MS = [5_000, 15_000, 60_000, 5 * 60_000]
 
 function imapClient(c: Creds): ImapFlow {
   return new ImapFlow({
@@ -78,7 +86,10 @@ function imapClient(c: Creds): ImapFlow {
     doSTARTTLS: c.imap.security === 'starttls' ? true : c.imap.security === 'none' ? false : undefined,
     auth: c.accessToken ? { user: c.username, accessToken: c.accessToken } : { user: c.username, pass: c.password },
     logger: false,
-    clientInfo: { name: 'WinMail', version: '0.1.0' }
+    clientInfo: { name: 'WinMail', version: '0.1.0' },
+    // Restarting IDLE now and then writes to the socket, so a connection that died quietly (the app can run for days
+    // in the tray) is noticed and reopened instead of waiting silently.
+    maxIdleTime: MAX_IDLE_MS
   })
 }
 
@@ -95,30 +106,9 @@ function smtpTransport(c: Creds) {
   })
 }
 
-function isAuthError(err: unknown): boolean {
-  const e = err as { authenticationFailed?: boolean; code?: string; responseCode?: number }
-  return !!e.authenticationFailed || e.code === 'EAUTH' || e.responseCode === 535
-}
-
+/** Server error in plain words; a lookup failure while this PC has no network says so instead of blaming the host. */
 function friendlyError(err: unknown, oauth = false): string {
-  if (oauth && isAuthError(err)) return REAUTH_MESSAGE
-  const e = err as {
-    authenticationFailed?: boolean
-    responseText?: string
-    code?: string
-    responseCode?: number
-    message?: string
-  }
-  if (isAuthError(err)) {
-    return 'Username or password is incorrect. Most providers need an app-specific password.'
-  }
-  if (e.code === 'ENOTFOUND') return 'Server not found. Check the host name.'
-  if (e.code === 'ECONNREFUSED') return 'Connection refused. Check the port and security setting.'
-  if (e.code === 'ETIMEDOUT' || e.code === 'ETIMEOUT') return 'Connection timed out.'
-  if (e.code === 'ESOCKET' || /certificate|SSL|TLS/i.test(e.message ?? '')) {
-    return `Secure connection failed: ${e.message}`
-  }
-  return e.responseText || e.message || String(err)
+  return describeError(err, { oauth, online: net.isOnline() })
 }
 
 const SPECIAL: Record<string, SpecialUse> = {
@@ -455,6 +445,9 @@ export class MailService {
   /** Old draft versions that could not be removed yet, retried with the account's next draft change. */
   private staleDrafts = new Map<string, Set<number>>()
   private tokens = new GoogleTokens()
+  /** Accounts waiting to reconnect after their connection dropped, and how many tries failed so far. */
+  private reconnects = new Map<string, NodeJS.Timeout>()
+  private reconnectTries = new Map<string, number>()
 
   constructor(
     private store: Store,
@@ -512,7 +505,10 @@ export class MailService {
       const c = imapClient(await this.creds(acc))
       c.on('error', (err) => console.error(`[imap ${acc.email}]`, err.message))
       c.on('close', () => {
-        if (this.clients.get(accountId) === c) this.clients.delete(accountId)
+        if (this.clients.get(accountId) !== c) return
+        this.clients.delete(accountId)
+        // Dropped by the server or the network, not by WinMail: open it again so IDLE keeps watching the Inbox.
+        this.scheduleReconnect(accountId)
       })
       c.on('exists', (d) => {
         this.emit({ accountId, path: d.path })
@@ -535,7 +531,67 @@ export class MailService {
     return p
   }
 
+  /**
+   * Opens the account's connection if it has none and selects the Inbox, so IDLE watches it again, then tells the
+   * window to reload. A failure (other than a refused sign-in) tries again later; offline, the network's return does.
+   */
+  async watch(accountId: string): Promise<void> {
+    if (!this.store.listAccounts().some((a) => a.id === accountId && a.enabled)) return
+    if (!net.isOnline()) return
+    try {
+      const c = await this.client(accountId)
+      const inbox = this.inboxOf(accountId)
+      if (!c.mailbox || c.mailbox.path !== inbox) (await c.getMailboxLock(inbox)).release()
+      this.reconnectTries.delete(accountId)
+      this.emit({ accountId, path: inbox })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      console.error(`[imap] could not reconnect:`, message)
+      if (errorKind(message) === 'auth') return
+      this.reconnectTries.set(accountId, (this.reconnectTries.get(accountId) ?? 0) + 1)
+      this.scheduleReconnect(accountId)
+    }
+  }
+
+  private scheduleReconnect(accountId: string): void {
+    if (this.reconnects.has(accountId)) return
+    const tries = this.reconnectTries.get(accountId) ?? 0
+    const t = setTimeout(() => {
+      this.reconnects.delete(accountId)
+      void this.watch(accountId)
+    }, RECONNECT_MS[Math.min(tries, RECONNECT_MS.length - 1)])
+    this.reconnects.set(accountId, t)
+  }
+
+  private cancelReconnect(accountId: string): void {
+    clearTimeout(this.reconnects.get(accountId))
+    this.reconnects.delete(accountId)
+    this.reconnectTries.delete(accountId)
+  }
+
+  /**
+   * After sleep or when the network comes back. Connections that still look open may be dead (the socket went
+   * away with the network), so they are dropped without waiting for the server; then every enabled account
+   * reconnects and IDLE watches its Inbox again.
+   */
+  reconnectAll(): void {
+    for (const acc of this.store.listAccounts()) {
+      this.cancelReconnect(acc.id)
+      const c = this.clients.get(acc.id)
+      this.clients.delete(acc.id)
+      c?.close()
+      const upload = this.uploads.get(acc.id)
+      this.uploads.delete(acc.id)
+      if (upload) {
+        clearTimeout(upload.idle)
+        void upload.client.then((u) => u.close()).catch(() => {})
+      }
+      if (acc.enabled) void this.watch(acc.id)
+    }
+  }
+
   async disconnect(accountId: string): Promise<void> {
+    this.cancelReconnect(accountId)
     const c = this.clients.get(accountId)
     this.clients.delete(accountId)
     this.specialPaths.delete(accountId)

@@ -59,6 +59,8 @@ export type SettingsTab =
 
 interface Props {
   tab: SettingsTab
+  /** Accounts opens on this account's servers, e.g. from "Sign in again" on an error. */
+  accountId?: string | null
   accounts: Account[]
   settings: Settings
   onTab: (t: SettingsTab) => void
@@ -200,7 +202,13 @@ export function SettingsWindow(p: Props) {
             {page.id === 'shortcuts' && <ShortcutsPage settings={p.settings} onChange={p.onSettings} />}
             {page.id === 'ai' && <AiPage settings={p.settings} onChange={p.onSettings} />}
             {page.id === 'accounts' && (
-              <AccountsPane accounts={p.accounts} onAdd={p.onAddAccount} onChanged={p.onAccountsChanged} />
+              <AccountsPane
+                key={p.accountId ?? ''}
+                accounts={p.accounts}
+                initialId={p.accountId ?? null}
+                onAdd={p.onAddAccount}
+                onChanged={p.onAccountsChanged}
+              />
             )}
           </div>
         </section>
@@ -586,14 +594,17 @@ function AiPage({ settings, onChange }: PageProps) {
 
 function AccountsPane({
   accounts,
+  initialId,
   onAdd,
   onChanged
 }: {
   accounts: Account[]
+  /** Opens on this account's servers. */
+  initialId: string | null
   onAdd: () => void
   onChanged: () => void
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialId)
   const selected = accounts.find((a) => a.id === selectedId) ?? null
 
   if (selected) {
@@ -601,6 +612,7 @@ function AccountsPane({
       <AccountDetail
         key={selected.id}
         account={selected}
+        initialTab={selected.id === initialId ? 'server' : 'info'}
         onBack={() => setSelectedId(null)}
         onChanged={onChanged}
         onRemoved={() => {
@@ -647,11 +659,13 @@ function AccountsPane({
 
 function AccountDetail({
   account,
+  initialTab,
   onBack,
   onChanged,
   onRemoved
 }: {
   account: Account
+  initialTab: 'info' | 'server'
   onBack: () => void
   onChanged: () => void
   onRemoved: () => void
@@ -687,6 +701,7 @@ function AccountDetail({
 
       <AccountEditor
         account={account}
+        initialTab={initialTab}
         onSaved={onChanged}
         footer={
           <Group title="Remove">
@@ -745,14 +760,16 @@ function ContactsRow({ accountId }: { accountId: string }) {
 
 function AccountEditor({
   account,
+  initialTab = 'info',
   onSaved,
   footer
 }: {
   account: Account
+  initialTab?: 'info' | 'server'
   onSaved: () => void
   footer?: ReactNode
 }) {
-  const [tab, setTab] = useState<'info' | 'server'>('info')
+  const [tab, setTab] = useState<'info' | 'server'>(initialTab)
   const [draft, setDraft] = useState(account)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
