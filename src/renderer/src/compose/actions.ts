@@ -842,8 +842,14 @@ export async function sendScheduledNow(info: ScheduledInfo): Promise<void> {
   try {
     const q = await api.sendScheduledNow(info.id)
     trackQueued(q, '', info.accountId, async (input) => {
-      await api.scheduleSend(input, info.sendAt)
-      return `Back on schedule for ${formatWhen(new Date(info.sendAt))}`
+      try {
+        await api.scheduleSend(input, info.sendAt)
+        return `Back on schedule for ${formatWhen(new Date(info.sendAt))}`
+      } catch {
+        // Out of the outbox either way: open it rather than lose it.
+        openInput(input)
+        return "Couldn't put it back on schedule, so it's open for editing"
+      }
     })
   } catch (e) {
     toast({ text: errText(e), tone: 'error' })
