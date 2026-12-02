@@ -1591,12 +1591,31 @@ textarea {
 .row-account {
   margin-left: auto;
   flex-shrink: 0;
-  padding-left: 8px;
-  font-size: 11px;
-  color: var(--text-3);
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--acct, var(--label-grey));
 }
 .row.is-selected .row-account {
-  color: rgba(255, 255, 255, 0.75);
+  background: #fff;
+}
+.list-accounts {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: 8px;
+}
+.list-account {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.list-account::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--acct, var(--label-grey));
 }
 
 /* ---------- Viewer extras ---------- */
@@ -2442,17 +2461,17 @@ textarea {
 }
 
 /* ---------- Toasts ---------- */
-/* Bottom left, like Gmail, so they stay clear of the compose cards docked bottom right. */
+/* Bottom left of the reading pane: clear of the message list (so the last rows stay readable) and of the compose cards docked bottom right. */
 .toasts {
   position: fixed;
-  left: calc(var(--sidebar-w) + 16px);
+  left: calc(var(--sidebar-w) + var(--list-w, 340px) + 16px);
   bottom: 16px;
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  max-width: min(480px, calc(100vw - var(--sidebar-w) - 32px));
+  max-width: min(480px, calc(100vw - var(--sidebar-w) - var(--list-w, 340px) - 32px));
   -webkit-app-region: no-drag;
 }
 .toast {
@@ -2470,8 +2489,9 @@ textarea {
   animation: toast-in 180ms ease-out;
   user-select: text;
 }
-.toast.is-error {
-  box-shadow: var(--shadow), inset 3px 0 0 var(--danger);
+.toast-icon {
+  flex-shrink: 0;
+  color: var(--danger);
 }
 .toast-text {
   flex: 1;
@@ -2858,7 +2878,7 @@ textarea {
   background: rgba(255, 255, 255, 0.22);
 }
 
-/* Category tabs: equal-width tabs with a tinted active state and a colored indicator.
+/* Category tabs: equal-width neutral tabs; the active one has a quiet wash and the accent underline (colour is kept for meaning).
    Only the active tab shows its label; it sizes to fit while the others share the rest. */
 .cat-tabs {
   container-type: inline-size;
@@ -2885,7 +2905,6 @@ textarea {
 }
 .cat-tab svg {
   flex-shrink: 0;
-  color: var(--tab);
   opacity: 0.75;
   transition: opacity 120ms ease;
 }
@@ -2893,7 +2912,7 @@ textarea {
   display: none;
 }
 .cat-tab:hover {
-  background: color-mix(in srgb, var(--tab) 10%, transparent);
+  background: var(--hover);
   color: var(--text);
 }
 .cat-tab:hover svg {
@@ -2911,7 +2930,7 @@ textarea {
   position: absolute;
   inset: 0;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--tab) 18%, transparent);
+  background: var(--input-bg);
 }
 .cat-pill::after {
   content: '';
@@ -2921,7 +2940,7 @@ textarea {
   bottom: 5px;
   height: 2px;
   border-radius: 2px;
-  background: var(--tab);
+  background: var(--accent);
 }
 .cat-icon {
   position: relative;

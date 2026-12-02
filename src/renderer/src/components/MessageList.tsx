@@ -8,6 +8,14 @@ import { useReduceMotion } from '../motion'
 
 const ROW_MS = 0.18
 
+const ACCOUNT_COLOURS = ['blue', 'yellow', 'teal', 'pink', 'purple', 'orange', 'green', 'red'] as const
+/** A steady colour per account (from its id), so the dot on a row means the same thing every time. */
+export function accountColour(accountId: string): string {
+  let h = 0
+  for (const ch of accountId) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return `var(--label-${ACCOUNT_COLOURS[h % ACCOUNT_COLOURS.length]})`
+}
+
 /**
  * A message that arrives grows in and one that leaves collapses, so the rows around it slide
  * instead of jumping. `instant` (a new folder, category or search) skips both, so a wholesale
@@ -130,6 +138,15 @@ export function MessageList(p: Props) {
               : p.unreadOnly
                 ? `${unread} unread`
                 : `${p.messages.length} ${p.messages.length === 1 ? 'message' : 'messages'}${unread ? `, ${unread} unread` : ''}`}
+            {p.accountLabels && (
+              <span className="list-accounts">
+                {Object.entries(p.accountLabels).map(([id, name]) => (
+                  <span key={id} className="list-account" style={{ '--acct': accountColour(id) } as CSSProperties}>
+                    {name}
+                  </span>
+                ))}
+              </span>
+            )}
           </span>
         </div>
         {p.onUnreadOnly && (
@@ -229,7 +246,15 @@ export function MessageList(p: Props) {
                         />
                       )}
                       {m.hasAttachments ? <Paperclip size={11} className="row-clip" aria-label="Has attachment" /> : null}
-                      {p.accountLabels && <span className="row-account">{p.accountLabels[m.accountId]}</span>}
+                      {p.accountLabels && (
+                        <span
+                          className="row-account"
+                          style={{ '--acct': accountColour(m.accountId) } as CSSProperties}
+                          title={p.accountLabels[m.accountId]}
+                          role="img"
+                          aria-label={p.accountLabels[m.accountId]}
+                        />
+                      )}
                     </div>
                     {p.previewLines > 0 && <div className="row-preview">{m.preview}</div>}
                   </div>

@@ -1,10 +1,10 @@
-import { X } from 'lucide-react'
+import { CircleAlert, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { dur, ease, exitTransition } from '../motion'
 import { dismiss, setToastsPaused, useToasts } from '../toasts'
 import { useEffect, useState } from 'react'
 
-/** Notifications at the bottom left, newest at the bottom. Choosing an action also dismisses it. */
+/** Notifications at the bottom left of the reading pane, newest at the bottom. Choosing an action also dismisses it. */
 export function ToastStack() {
   const toasts = useToasts()
   const [hovered, setHovered] = useState(false)
@@ -36,6 +36,7 @@ export function ToastStack() {
             role={t.tone === 'error' ? 'alert' : 'status'}
           >
             {t.busy && <span className="spinner" />}
+            {t.tone === 'error' && <CircleAlert size={16} className="toast-icon" aria-hidden />}
             <span className="toast-text">{t.text}</span>
             {t.actions.map((a) => (
               <button
