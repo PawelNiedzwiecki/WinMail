@@ -556,6 +556,8 @@ export interface Settings {
   /** Lines of message text shown under the subject in the list; 0 shows the title only. */
   listPreviewLines: 0 | 1 | 2 | 3
   listDensity: ListDensity
+  /** A sender avatar on each row, with the account mark on its corner in the unified inbox. Comfortable layout only. */
+  listAvatars: boolean
   /** 0 = manual only */
   checkIntervalMin: number
   loadRemoteContent: boolean
@@ -621,6 +623,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   listPreviewLines: 2,
   listDensity: 'comfortable',
+  listAvatars: false,
   checkIntervalMin: 5,
   loadRemoteContent: false,
   remoteContentAllowed: [],

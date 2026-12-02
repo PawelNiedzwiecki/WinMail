@@ -1610,12 +1610,88 @@ textarea {
   align-items: center;
   gap: 4px;
 }
-.list-account::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--acct, var(--label-grey));
+/* Account marks in the unified inbox: a tinted letter tile. It differs from the unread dot in shape and carries a
+   letter as well as a colour. Chip mixes follow the label chips, so a mark reads the same in both themes. */
+.acct-mono {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 2px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--acct, var(--label-grey));
+  background: color-mix(in srgb, var(--acct, var(--label-grey)) 18%, transparent);
+}
+.row.is-selected .acct-mono {
+  color: var(--accent-text);
+  background: rgba(255, 255, 255, 0.24);
+}
+.row-gutter-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.row-gutter.has-mono {
+  gap: 3px;
+}
+.row-gutter.has-mono .row-gutter-top {
+  min-height: 9px;
+}
+/* Compact is one line: the dot and the mark sit side by side, the mark always on the right. */
+.density-compact .row-gutter.has-mono {
+  width: 38px;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 5px;
+  padding: 0 0 0 4px;
+}
+.density-compact .row-gutter.has-mono .row-gutter-top {
+  min-height: 0;
+  width: 9px;
+}
+
+/* Avatars view: the sender's initials in a circle, with the account mark on its corner. */
+.row.has-avatar::before {
+  left: 64px !important;
+}
+.row-avatar {
+  position: relative;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  margin: 1px 10px 0 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--input-bg);
+}
+.row.is-selected .row-avatar {
+  color: var(--accent-text);
+  background: rgba(255, 255, 255, 0.24);
+}
+.acct-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.row:not(.is-selected):hover .acct-badge {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--surface), var(--text) 5%);
+}
+.row.is-selected .acct-badge {
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent), #fff 30%);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 /* ---------- Viewer extras ---------- */

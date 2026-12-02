@@ -1,19 +1,40 @@
 import { Flag, Paperclip } from 'lucide-react'
 import { AnimatePresence, motion, type Variants } from 'motion/react'
-import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type UIEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode, type UIEvent } from 'react'
 import type { AccountLabels, LabelInfo, ListDensity, MessageSummary } from '@shared/types'
 import { LabelChips, labelsFor } from './LabelChips'
-import { formatListDate } from '../format'
+import { formatListDate, initials } from '../format'
 import { useReduceMotion } from '../motion'
 
 const ROW_MS = 0.18
 
-const ACCOUNT_COLOURS = ['blue', 'yellow', 'teal', 'pink', 'purple', 'orange', 'green', 'red'] as const
-/** A steady colour per account (from its id), so the dot on a row means the same thing every time. */
-export function accountColour(accountId: string): string {
-  let h = 0
-  for (const ch of accountId) h = (h * 31 + ch.charCodeAt(0)) >>> 0
-  return `var(--label-${ACCOUNT_COLOURS[h % ACCOUNT_COLOURS.length]})`
+/** Hues far apart first, so two accounts never land on neighbours (yellow is left out: too faint as text). */
+const MARK_COLOURS = ['blue', 'orange', 'purple', 'green', 'pink', 'teal', 'red', 'grey'] as const
+
+export interface AccountMark {
+  letter: string
+  /** A CSS colour for the tile (set as --acct). */
+  colour: string
+}
+
+/**
+ * The letter and colour that mark each account in the unified inbox. Colours go out in account
+ * order, so they stay apart; a letter shared by two accounts grows to two characters.
+ */
+export function accountMarks(labels: Record<string, string>): Record<string, AccountMark> {
+  const entries = Object.entries(labels)
+  const first = (name: string, n: number) => (name.replace(/[^\p{L}\p{N}]/gu, '').slice(0, n) || '?').toUpperCase()
+  const count = new Map<string, number>()
+  for (const [, name] of entries) count.set(first(name, 1), (count.get(first(name, 1)) ?? 0) + 1)
+  const out: Record<string, AccountMark> = {}
+  entries.forEach(([id, name], i) => {
+    const one = first(name, 1)
+    out[id] = {
+      letter: (count.get(one) ?? 0) > 1 ? first(name, 2) : one,
+      colour: `var(--label-${MARK_COLOURS[i % MARK_COLOURS.length]})`
+    }
+  })
+  return out
 }
 
 /**
@@ -34,6 +55,8 @@ interface Props {
   /** Lines of message text under the subject; 0 = title only. */
   previewLines: 0 | 1 | 2 | 3
   density: ListDensity
+  /** Show a sender avatar on each row (Comfortable layout only). */
+  avatars?: boolean
   title: string
   subtitle?: string
   messages: MessageSummary[]
@@ -88,6 +111,9 @@ export function MessageList(p: Props) {
   const activeIndex = p.selectedKey ? p.messages.findIndex((m) => m.key === p.selectedKey) : -1
   const activeRowId = activeIndex >= 0 ? `${listId}-row-${activeIndex}` : undefined
   const reduceMotion = useReduceMotion()
+  const marks = useMemo(() => (p.accountLabels ? accountMarks(p.accountLabels) : null), [p.accountLabels])
+  /** Avatars give the row a second line of height; Compact is one line, so it never shows them. */
+  const avatars = !!p.avatars && p.density === 'comfortable'
   const shownView = useRef(p.view)
   // A remembered list coming back swaps its rows in at once too, so the restored scroll lands on full-height rows.
   const restoredN = useRef(p.restoreScroll?.n)
@@ -138,10 +164,13 @@ export function MessageList(p: Props) {
               : p.unreadOnly
                 ? `${unread} unread`
                 : `${p.messages.length} ${p.messages.length === 1 ? 'message' : 'messages'}${unread ? `, ${unread} unread` : ''}`}
-            {p.accountLabels && (
+            {p.accountLabels && marks && (
               <span className="list-accounts">
                 {Object.entries(p.accountLabels).map(([id, name]) => (
-                  <span key={id} className="list-account" style={{ '--acct': accountColour(id) } as CSSProperties}>
+                  <span key={id} className="list-account" style={{ '--acct': marks[id]!.colour } as CSSProperties}>
+                    <span className="acct-mono" aria-hidden>
+                      {marks[id]!.letter}
+                    </span>
                     {name}
                   </span>
                 ))}
@@ -185,6 +214,9 @@ export function MessageList(p: Props) {
               const isDraft = !!p.draftKeys?.has(m.key)
               const dateLabel = formatListDate(m.date)
               const sender = m.from.name || m.from.email
+              const mark = marks?.[m.accountId]
+              const accountName = p.accountLabels?.[m.accountId]
+              const acctStyle = mark ? ({ '--acct': mark.colour } as CSSProperties) : undefined
               const accessibleName = [
                 !m.seen ? 'Unread' : '',
                 m.flagged ? 'flagged' : '',
@@ -193,6 +225,7 @@ export function MessageList(p: Props) {
                 count && count > 1 ? `${count} messages` : '',
                 m.subject || '(no subject)',
                 m.hasAttachments ? 'has attachment' : '',
+                accountName ? `in ${accountName}` : '',
                 dateLabel
               ]
                 .filter(Boolean)
@@ -212,7 +245,7 @@ export function MessageList(p: Props) {
                   role="option"
                   aria-selected={selected}
                   aria-label={accessibleName}
-                  className={`row ${selected ? 'is-selected' : ''} ${m.seen ? '' : 'is-unread'}`}
+                  className={`row ${selected ? 'is-selected' : ''} ${m.seen ? '' : 'is-unread'} ${avatars ? 'has-avatar' : ''}`}
                   onClick={(e) => p.onSelect(m.key, { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })}
                   onDoubleClick={() => p.onOpen?.(m.key)}
                   onContextMenu={(e) => {
@@ -222,10 +255,27 @@ export function MessageList(p: Props) {
                     p.onContextMenu(m.key, e.clientX, e.clientY)
                   }}
                 >
-                  <div className="row-gutter">
-                    {!m.seen && <span className="unread-dot" aria-label="Unread" />}
-                    {m.flagged && <Flag size={11} className="row-flag" fill="currentColor" aria-label="Flagged" />}
+                  <div className={`row-gutter ${mark && !avatars ? 'has-mono' : ''}`}>
+                    <span className="row-gutter-top">
+                      {!m.seen && <span className="unread-dot" aria-label="Unread" />}
+                      {m.flagged && <Flag size={11} className="row-flag" fill="currentColor" aria-label="Flagged" />}
+                    </span>
+                    {mark && !avatars && (
+                      <span className="acct-mono" style={acctStyle} title={accountName} role="img" aria-label={accountName}>
+                        {mark.letter}
+                      </span>
+                    )}
                   </div>
+                  {avatars && (
+                    <span className="row-avatar" aria-hidden>
+                      {initials(sender)}
+                      {mark && (
+                        <span className="acct-mono acct-badge" style={acctStyle} title={accountName}>
+                          {mark.letter}
+                        </span>
+                      )}
+                    </span>
+                  )}
                   <div className="row-main">
                     <div className="row-top">
                       <span className="row-from">
@@ -246,15 +296,6 @@ export function MessageList(p: Props) {
                         />
                       )}
                       {m.hasAttachments ? <Paperclip size={11} className="row-clip" aria-label="Has attachment" /> : null}
-                      {p.accountLabels && (
-                        <span
-                          className="row-account"
-                          style={{ '--acct': accountColour(m.accountId) } as CSSProperties}
-                          title={p.accountLabels[m.accountId]}
-                          role="img"
-                          aria-label={p.accountLabels[m.accountId]}
-                        />
-                      )}
                     </div>
                     {p.previewLines > 0 && <div className="row-preview">{m.preview}</div>}
                   </div>

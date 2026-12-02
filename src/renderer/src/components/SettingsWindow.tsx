@@ -458,6 +458,18 @@ function AppearancePage({ settings, onChange }: PageProps) {
           />
         </Item>
         {settings.listDensity === 'comfortable' && (
+          <Item
+            title="Sender avatars"
+            description="Show the sender's initials on each message. In All Inboxes the account mark sits on the avatar; without avatars it sits beside the unread dot."
+          >
+            <Switch
+              label="Sender avatars"
+              checked={settings.listAvatars}
+              onChange={(listAvatars) => onChange({ ...settings, listAvatars })}
+            />
+          </Item>
+        )}
+        {settings.listDensity === 'comfortable' && (
           <Item title="Preview length" description="Lines of text shown under the title.">
             <Select
               aria-label="Preview length"
