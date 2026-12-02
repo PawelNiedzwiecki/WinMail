@@ -50,6 +50,8 @@ export interface Confirm {
   alt?: { label: string; kind: 'attach' }
   /** Set when Schedule send asked: OK schedules for this time (ISO) instead of sending now. */
   scheduleAt?: string
+  /** Set when Send & archive asked: OK sends and archives the message answered. */
+  archive?: boolean
 }
 
 export interface ComposeSession {

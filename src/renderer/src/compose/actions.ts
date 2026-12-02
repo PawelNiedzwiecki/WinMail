@@ -51,6 +51,8 @@ export interface ComposeEnv {
   selectMailbox(accountId: string, use: SpecialUse): void
   /** Shows a message selected in its folder. */
   openMessage(m: MessageSummary): void
+  /** Archives a message with its conversation, with Undo (Send & archive). */
+  archive(m: MessageSummary): void
   setSettings(s: Settings): void
   /** Focus back to the message list, after a card closes. */
   focusList(): void
@@ -672,8 +674,11 @@ async function waitForAttachments(id: string): Promise<boolean> {
 /** Cards in the middle of send(), so a double Ctrl+Enter can't queue the message twice. */
 const sendingNow = new Set<string>()
 
-/** Checks, then queues the message; it goes out after the undo delay. `skip` answers questions already asked. */
-export async function send(id: string, skip: Confirm['kind'][] = []): Promise<void> {
+/**
+ * Checks, then queues the message; it goes out after the undo delay. `skip` answers questions already asked.
+ * With `archive` (Send & archive), the message being answered is archived once the send is queued.
+ */
+export async function send(id: string, skip: Confirm['kind'][] = [], archive = false): Promise<void> {
   if (sendingNow.has(id)) return
   sendingNow.add(id)
   try {
@@ -702,9 +707,10 @@ export async function send(id: string, skip: Confirm['kind'][] = []): Promise<vo
     }
     const ask = confirmations(s, ownText(id)).find((c) => !skip.includes(c.kind))
     if (ask) {
-      updateSession(id, { confirm: ask })
+      updateSession(id, { confirm: archive ? { ...ask, archive } : ask })
       return
     }
+    const source = archive ? s.reply?.summary : undefined
 
     autosave.cancel(id)
     await autosave.settle(id)
@@ -715,14 +721,15 @@ export async function send(id: string, skip: Confirm['kind'][] = []): Promise<vo
     try {
       const q = await api.queueSend(input)
       if (IS_POPOUT) {
-        // The main window keeps the Undo toast and the sent notice; this window is done.
-        tell({ type: 'queued', queued: q, accountId: s.accountId })
+        // The main window keeps the Undo toast and the sent notice, and archives; this window is done.
+        tell({ type: 'queued', queued: q, accountId: s.accountId, archive: source })
         autosave.forget(id)
         removeSession(id)
         return
       }
       trackQueued(q, id, s.accountId)
       autosave.writeRecoveryNow()
+      if (source) env.archive(source)
     } catch (e) {
       updateSession(id, { hidden: undefined, banner: { tone: 'error', text: errText(e) } })
     }
@@ -905,7 +912,7 @@ export function answerConfirm(id: string, choice: 'ok' | 'alt' | 'cancel'): void
   if (c.kind === 'close-unsaved') return void close(id, true)
   const skip = answeredThrough(c.kind)
   if (c.scheduleAt) return void schedule(id, new Date(c.scheduleAt), skip)
-  void send(id, skip)
+  void send(id, skip, c.archive)
 }
 
 // ---------- Templates and AI ----------
@@ -1074,7 +1081,10 @@ export function startPopoutEvents(): () => void {
   return api.onPopoutMessage((raw) => {
     const m = raw as PopoutMessage
     if (m.type === 'adopt') adoptSession(m.session, m.unsaved)
-    else if (m.type === 'queued') trackQueued(m.queued, '', m.accountId)
+    else if (m.type === 'queued') {
+      trackQueued(m.queued, '', m.accountId)
+      if (m.archive) env.archive(m.archive)
+    }
     else if (m.type === 'scheduled') scheduledToast(m.info, new Date(m.at), m.reply)
     else if (m.type === 'discarded') discardedToast(m.session)
     else if (m.type === 'settings') env.setSettings(m.settings)

@@ -45,6 +45,7 @@ export default function PopoutApp() {
         refreshIfShowing: () => {},
         selectMailbox: () => {},
         openMessage: () => {},
+        archive: () => {},
         setSettings: (next) => {
           setSettings(next)
           void saveTemplatesFromPopout(next.templates).then(setSettings, (e) =>

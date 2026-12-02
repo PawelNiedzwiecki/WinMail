@@ -19,7 +19,8 @@ export interface PopoutPayload {
  */
 export type PopoutMessage =
   | { type: 'adopt'; session: ComposeSession; unsaved: boolean }
-  | { type: 'queued'; queued: QueuedSend; accountId: string }
+  /** `archive`: Send & archive, so the main window archives the message answered. */
+  | { type: 'queued'; queued: QueuedSend; accountId: string; archive?: MessageSummary }
   | { type: 'scheduled'; info: ScheduledInfo; at: string; reply: ComposeSession['reply'] }
   | { type: 'discarded'; session: ComposeSession }
   | { type: 'settings'; settings: Settings }

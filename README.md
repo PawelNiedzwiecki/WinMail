@@ -137,6 +137,7 @@ In a message card or inline reply:
 | Keys | Action |
 | --- | --- |
 | Ctrl+Enter | Send |
+| Ctrl+Shift+Enter | Send & archive (replies and forwards: archives the conversation answered) |
 | Ctrl+S | Save draft now |
 | Esc / Ctrl+W | Save and close (Esc leaves full screen first; in an inline reply it returns to the list) |
 | Ctrl+Shift+D | Discard draft |

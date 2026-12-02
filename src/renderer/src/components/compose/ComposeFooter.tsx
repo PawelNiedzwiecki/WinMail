@@ -82,6 +82,9 @@ export function ComposeFooter(p: Props) {
   const items = (): MenuItem[] => {
     if (menu?.kind === 'send') {
       return [
+        ...(s.reply
+          ? [{ label: 'Send & archive', shortcut: 'Ctrl+Shift+Enter', onSelect: () => void send(s.id, [], true) }, 'separator' as const]
+          : []),
         { label: 'Schedule send', disabled: true, onSelect: () => {} },
         ...schedulePresets().map((pr) => ({
           label: `${pr.label}  ·  ${formatWhen(pr.at)}`,

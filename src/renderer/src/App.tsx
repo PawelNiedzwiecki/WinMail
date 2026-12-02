@@ -1839,6 +1839,7 @@ export default function App() {
       if (path) setSelection({ kind: 'mailbox', accountId, path })
     },
     openMessage: (m) => showMessage({ accountId: m.accountId, path: m.mailbox, uid: m.uid }),
+    archive: (m) => void moveMessages(withThread([m]), 'archive'),
     setSettings: updateSettings,
     focusList: () =>
       (document.querySelector<HTMLElement>('.row.is-selected') ?? document.querySelector<HTMLElement>('.list-scroll'))?.focus(),

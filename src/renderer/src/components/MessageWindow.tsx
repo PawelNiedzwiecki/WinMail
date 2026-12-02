@@ -44,6 +44,7 @@ export default function MessageWindowApp() {
         refreshIfShowing: () => {},
         selectMailbox: () => {},
         openMessage: () => {},
+        archive: () => {},
         setSettings: () => {},
         focusList: () => {},
         selectedKey: () => null
