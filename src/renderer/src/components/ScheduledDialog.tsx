@@ -1,7 +1,7 @@
 import { Clock } from 'lucide-react'
 import type { Account, ScheduledInfo } from '@shared/types'
 import { api } from '../api'
-import { openInput } from '../compose/actions'
+import { openInput, sendScheduledNow } from '../compose/actions'
 import { formatWhen } from '../compose/schedule'
 import { toast } from '../toasts'
 import { Dialog } from './Dialog'
@@ -14,7 +14,7 @@ interface Props {
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** Messages waiting for Schedule send; each can be edited or cancelled until it goes out. */
+/** Messages waiting for Schedule send; each can be sent now, edited or cancelled until it goes out. */
 export function ScheduledDialog(p: Props) {
   const label = (id: string) => p.accounts.find((a) => a.id === id)?.description ?? ''
 
@@ -73,6 +73,9 @@ export function ScheduledDialog(p: Props) {
               {it.error && <div className="scheduled-error">Last try failed: {it.error}</div>}
             </div>
             <div className="scheduled-actions">
+              <button className="btn" onClick={() => void sendScheduledNow(it)}>
+                Send Now
+              </button>
               <button className="btn" onClick={() => edit(it)}>
                 Edit
               </button>

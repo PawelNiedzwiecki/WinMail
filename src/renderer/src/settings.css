@@ -265,6 +265,16 @@
 .st-item.is-stack .signature-input {
   width: 100%;
 }
+.st-template-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.st-template-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
 
 /* ---------- Controls ---------- */
 .st-switch {

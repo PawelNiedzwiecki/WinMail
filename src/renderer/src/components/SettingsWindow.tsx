@@ -44,6 +44,7 @@ import { LabelsPage } from './settings/LabelsPage'
 import { DeliveryPage } from './settings/DeliveryPage'
 import { MagazinePage } from './settings/MagazinePage'
 import { GoogleSignInGroup } from './settings/GoogleSignInGroup'
+import { TemplatesGroup } from './settings/TemplatesGroup'
 
 export type SettingsTab =
   | 'general'
@@ -468,6 +469,8 @@ function ComposingPage({ settings, onChange, onAccounts }: PageProps & { onAccou
           </button>
         </Item>
       </Group>
+
+      <TemplatesGroup templates={settings.templates} />
     </>
   )
 }

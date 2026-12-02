@@ -32,6 +32,7 @@ export const KEYS = {
   search: { key: 'f', ctrl: true },
   // Inside a compose card or inline reply
   send: { key: 'Enter', ctrl: true },
+  sendArchive: { key: 'Enter', ctrl: true, shift: true },
   save: { key: 's', ctrl: true },
   close: { key: 'w', ctrl: true },
   discard: { key: 'd', ctrl: true, shift: true },

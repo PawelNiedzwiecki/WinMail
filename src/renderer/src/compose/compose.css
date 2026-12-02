@@ -494,6 +494,14 @@
   color: var(--text-2);
   font-size: 12px;
 }
+.attach-total {
+  flex-basis: 100%;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.attach-total.is-over {
+  color: var(--danger);
+}
 
 /* ---------- Format bar and popovers ---------- */
 .format-bar {

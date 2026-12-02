@@ -46,6 +46,7 @@ import {
   type MessageSummary,
   type MoveResult,
   type MoveTarget,
+  type OpenMessageEvent,
   type ProviderId,
   type ScheduledInfo,
   type Settings,
@@ -83,6 +84,7 @@ import {
   stash
 } from './compose/actions'
 import { isKey, KEYS } from './compose/keys'
+import { selectedInMessage } from './compose/selection'
 import { useSessionList, type ReplyMode } from './compose/sessions'
 import { AddAccount } from './components/AddAccount'
 import { SettingsWindow, type SettingsTab } from './components/SettingsWindow'
@@ -762,18 +764,19 @@ export default function App() {
     }
   }, [])
 
+  /** Shows a message in its folder, selected once the list has it: a clicked notification, View Message after sending. */
+  const showMessage = (e: OpenMessageEvent) => {
+    const key = `${e.accountId}|${e.path}|${e.uid}`
+    const { selection: sel, mailboxes: boxes } = latest.current
+    pendingOpen.current = key
+    setQuery('')
+    if (sel.kind === 'all-inboxes' && e.path === inboxPath(boxes[e.accountId])) void refresh(true)
+    else if (sel.kind === 'mailbox' && sel.accountId === e.accountId && sel.path === e.path) void refresh(true)
+    else select({ kind: 'mailbox', accountId: e.accountId, path: e.path })
+  }
   // A notification was clicked: show that message.
   useEffect(
-    () =>
-      api.onOpenMessage((e) => {
-        const key = `${e.accountId}|${e.path}|${e.uid}`
-        const { selection: sel, mailboxes: boxes } = latest.current
-        pendingOpen.current = key
-        setQuery('')
-        if (sel.kind === 'all-inboxes' && e.path === inboxPath(boxes[e.accountId])) void refresh(true)
-        else if (sel.kind === 'mailbox' && sel.accountId === e.accountId && sel.path === e.path) void refresh(true)
-        else select({ kind: 'mailbox', accountId: e.accountId, path: e.path })
-      }),
+    () => api.onOpenMessage(showMessage),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [refresh]
   )
@@ -1606,7 +1609,9 @@ export default function App() {
     if (!msg) return
     if (isDraftsBox(msg)) return void openFromDrafts(msg)
     const d = detail && detail.key === msg.key ? detail : null
-    void composeReply(mode, msg, d, settings.loadRemoteContent || remoteKeys.has(msg.key))
+    // Text selected in the message is all a reply quotes.
+    const selection = mode === 'forward' ? null : selectedInMessage(msg.key)
+    void composeReply(mode, msg, d, settings.loadRemoteContent || remoteKeys.has(msg.key), undefined, selection)
   }
 
   const src = (sel: Selection) =>
@@ -1885,6 +1890,9 @@ export default function App() {
       const path = latest.current.mailboxes[accountId]?.find((b) => b.specialUse === use)?.path
       if (path) setSelection({ kind: 'mailbox', accountId, path })
     },
+    openMessage: (m) => showMessage({ accountId: m.accountId, path: m.mailbox, uid: m.uid }),
+    archive: (m) => void moveMessages(withThread([m]), 'archive'),
+    editTemplates: () => setSettingsTab('composing'),
     setSettings: updateSettings,
     focusList: () =>
       (document.querySelector<HTMLElement>('.row.is-selected') ?? document.querySelector<HTMLElement>('.list-scroll'))?.focus(),

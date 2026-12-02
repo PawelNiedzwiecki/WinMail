@@ -1,6 +1,7 @@
 import { useRef, useSyncExternalStore } from 'react'
 import type { MessageDetail, MessageSummary, OutgoingAttachment } from '@shared/types'
 import type { Chip } from './addresses'
+import type { QuoteSelection } from './selection'
 
 export type ReplyMode = 'reply' | 'all' | 'forward'
 export type RecipientField = 'to' | 'cc' | 'bcc'
@@ -26,6 +27,8 @@ export interface ReplySource {
   detail: MessageDetail | null
   /** The reader allowed this message's remote images, so its quote may show them. */
   allowRemote: boolean
+  /** Text selected in the message when Reply was pressed: the quote holds only that. */
+  selection?: QuoteSelection
 }
 
 /** The Waiting for switch: whether the message comes back as a nudge if nobody replies in `days`. */
@@ -45,11 +48,13 @@ export interface Confirm {
   text: string
   ok: string
   /** What OK does. */
-  kind: 'send-empty' | 'send-no-attachment' | 'close-unsaved'
+  kind: 'send-empty' | 'send-no-subject' | 'send-no-attachment' | 'close-unsaved'
   /** Second button next to Cancel, e.g. "Attach files…". */
   alt?: { label: string; kind: 'attach' }
   /** Set when Schedule send asked: OK schedules for this time (ISO) instead of sending now. */
   scheduleAt?: string
+  /** Set when Send & archive asked: OK sends and archives the message answered. */
+  archive?: boolean
 }
 
 export interface ComposeSession {

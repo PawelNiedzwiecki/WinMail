@@ -6,13 +6,14 @@ import type {
   ScheduledInfo,
   SendInput,
   Settings,
-  SpecialUse
+  SpecialUse,
+  Template
 } from '@shared/types'
 import { api } from '../api'
 import { dismiss, toast } from '../toasts'
 import { parseList, switchedRecipients } from './addresses'
 import * as autosave from './autosave'
-import { blockingProblem, confirmations } from './checks'
+import { answeredThrough, blockingProblem, confirmations } from './checks'
 import { maxOpen } from './dockLayout'
 import { insertHtml, insertText } from './editorCommands'
 import { commitTyping, toInput } from './input'
@@ -23,6 +24,7 @@ import { forwardBlock, isForwardBlock, replyQuote, replyRecipients, splitDraft, 
 import { IS_POPOUT, type PopoutMessage, type PopoutPayload } from './popout'
 import { formatWhen } from './schedule'
 import { sanitizeHtml, textToHtml } from './sanitize'
+import type { QuoteSelection } from './selection'
 import {
   allSessions,
   editorOf,
@@ -49,6 +51,12 @@ export interface ComposeEnv {
   /** Reloads the message list if it shows that account's mailbox of that kind. */
   refreshIfShowing(accountId: string, use: SpecialUse): void
   selectMailbox(accountId: string, use: SpecialUse): void
+  /** Shows a message selected in its folder. */
+  openMessage(m: MessageSummary): void
+  /** Archives a message with its conversation, with Undo (Send & archive). */
+  archive(m: MessageSummary): void
+  /** Opens Settings > Composing, where templates are renamed and edited; absent in a pop-out. */
+  editTemplates?: () => void
   setSettings(s: Settings): void
   /** Focus back to the message list, after a card closes. */
   focusList(): void
@@ -403,7 +411,13 @@ export function canReplyAll(summary: MessageSummary, detail: MessageDetail | nul
   return all.to.length + all.cc.length > one.to.length + one.cc.length
 }
 
-function replyParts(mode: ReplyMode, summary: MessageSummary, detail: MessageDetail | null, allowRemote: boolean) {
+function replyParts(
+  mode: ReplyMode,
+  summary: MessageSummary,
+  detail: MessageDetail | null,
+  allowRemote: boolean,
+  selection?: QuoteSelection
+) {
   const recipients =
     mode === 'forward' ? { to: [], cc: [] } : replyRecipients(mode, summary, detail, ownAddresses())
   const refs = detail ? [...detail.references, ...(detail.messageId ? [detail.messageId] : [])] : summary.parents ?? []
@@ -411,20 +425,24 @@ function replyParts(mode: ReplyMode, summary: MessageSummary, detail: MessageDet
     ...recipients,
     showCc: recipients.cc.length > 0,
     subject: subjectFor(mode, summary.subject),
-    quote: mode === 'forward' ? null : replyQuote(summary, detail, allowRemote),
+    quote: mode === 'forward' ? null : replyQuote(summary, detail, allowRemote, selection),
     forward: mode === 'forward' ? forwardBlock(summary, detail, allowRemote) : '',
     inReplyTo: mode === 'forward' ? undefined : (detail?.messageId ?? summary.messageId ?? undefined),
     references: mode === 'forward' ? undefined : refs.length ? refs : undefined
   }
 }
 
-/** Opens a reply, reply all or forward of a message, or brings back the one already open for it. */
+/**
+ * Opens a reply, reply all or forward of a message, or brings back the one already open for it. A reply with
+ * `selection` (text selected in the message) quotes only that; a forward always carries the whole message.
+ */
 export async function reply(
   mode: ReplyMode,
   summary: MessageSummary,
   detail: MessageDetail | null,
   allowRemote: boolean,
-  host: ComposeSession['host'] = REPLY_HOST
+  host: ComposeSession['host'] = REPLY_HOST,
+  selection?: QuoteSelection | null
 ): Promise<string | null> {
   const existing = allSessions().find((s) => s.reply?.key === summary.key && !s.hidden)
   if (existing) {
@@ -439,7 +457,8 @@ export async function reply(
   const src = detail ?? (await api.getMessage(summary.accountId, summary.mailbox, summary.uid, summary.uidValidity).catch(() => null))
   const accountId = env.accounts.some((a) => a.id === summary.accountId) ? summary.accountId : env.defaultAccountId()
   if (!accountId) return null
-  const parts = replyParts(mode, summary, src, allowRemote)
+  const quoted = selection ?? undefined
+  const parts = replyParts(mode, summary, src, allowRemote, quoted)
   const plain = env.settings.composeFormat === 'plain'
   const start = startBody(accountId, plain, false)
   const s = blank(accountId, {
@@ -454,7 +473,7 @@ export async function reply(
     quote: parts.quote,
     inReplyTo: parts.inReplyTo,
     references: parts.references,
-    reply: { key: summary.key, mode, summary, detail: src, allowRemote },
+    reply: { key: summary.key, mode, summary, detail: src, allowRemote, selection: quoted },
     focus: mode === 'forward' ? 'to' : 'body'
   })
   putSession(s)
@@ -504,9 +523,9 @@ export function switchReplyMode(id: string, mode: ReplyMode): void {
   flush(id)
   const s = getSession(id)
   if (!s?.reply || s.reply.mode === mode) return
-  const { summary, detail, allowRemote } = s.reply
-  const parts = replyParts(mode, summary, detail, allowRemote)
-  const old = replyParts(s.reply.mode, summary, detail, allowRemote)
+  const { summary, detail, allowRemote, selection } = s.reply
+  const parts = replyParts(mode, summary, detail, allowRemote, selection)
+  const old = replyParts(s.reply.mode, summary, detail, allowRemote, selection)
   const { to, cc } = switchedRecipients(s, old, parts)
   const root = editorOf(id)?.root()
   let body = s.body
@@ -647,7 +666,14 @@ export async function flushAll(): Promise<void> {
 // ---------- Sending ----------
 
 /** Outbox items this window queued: which card they came from and their toast. */
-const queued = new Map<string, { sessionId: string; toastId: number; accountId: string }>()
+interface Queued {
+  sessionId: string
+  toastId: number
+  accountId: string
+  /** What Undo does instead of reopening the message, e.g. putting a Send now back on its schedule. */
+  restore?: (input: SendInput) => Promise<string>
+}
+const queued = new Map<string, Queued>()
 
 export { ownText }
 
@@ -663,8 +689,11 @@ async function waitForAttachments(id: string): Promise<boolean> {
 /** Cards in the middle of send(), so a double Ctrl+Enter can't queue the message twice. */
 const sendingNow = new Set<string>()
 
-/** Checks, then queues the message; it goes out after the undo delay. `skip` answers questions already asked. */
-export async function send(id: string, skip: Confirm['kind'][] = []): Promise<void> {
+/**
+ * Checks, then queues the message; it goes out after the undo delay. `skip` answers questions already asked.
+ * With `archive` (Send & archive), the message being answered is archived once the send is queued.
+ */
+export async function send(id: string, skip: Confirm['kind'][] = [], archive = false): Promise<void> {
   if (sendingNow.has(id)) return
   sendingNow.add(id)
   try {
@@ -693,9 +722,10 @@ export async function send(id: string, skip: Confirm['kind'][] = []): Promise<vo
     }
     const ask = confirmations(s, ownText(id)).find((c) => !skip.includes(c.kind))
     if (ask) {
-      updateSession(id, { confirm: ask })
+      updateSession(id, { confirm: archive ? { ...ask, archive } : ask })
       return
     }
+    const source = archive ? s.reply?.summary : undefined
 
     autosave.cancel(id)
     await autosave.settle(id)
@@ -706,14 +736,15 @@ export async function send(id: string, skip: Confirm['kind'][] = []): Promise<vo
     try {
       const q = await api.queueSend(input)
       if (IS_POPOUT) {
-        // The main window keeps the Undo toast and the sent notice; this window is done.
-        tell({ type: 'queued', queued: q, accountId: s.accountId })
+        // The main window keeps the Undo toast and the sent notice, and archives; this window is done.
+        tell({ type: 'queued', queued: q, accountId: s.accountId, archive: source })
         autosave.forget(id)
         removeSession(id)
         return
       }
       trackQueued(q, id, s.accountId)
       autosave.writeRecoveryNow()
+      if (source) env.archive(source)
     } catch (e) {
       updateSession(id, { hidden: undefined, banner: { tone: 'error', text: errText(e) } })
     }
@@ -723,7 +754,7 @@ export async function send(id: string, skip: Confirm['kind'][] = []): Promise<vo
 }
 
 /** The "Sending…" toast with Undo, and the link from the outbox item to its card (none for a pop-out's). */
-function trackQueued(q: QueuedSend, sessionId: string, accountId: string): void {
+function trackQueued(q: QueuedSend, sessionId: string, accountId: string, restore?: Queued['restore']): void {
   const undoable = Date.parse(q.sendAt) - Date.now() > 500
   const toastId = toast({
     text: 'Sending…',
@@ -731,7 +762,7 @@ function trackQueued(q: QueuedSend, sessionId: string, accountId: string): void 
     duration: 0,
     actions: undoable ? [{ label: 'Undo', run: () => void undoSend(q.id) }] : []
   })
-  queued.set(q.id, { sessionId, toastId, accountId })
+  queued.set(q.id, { sessionId, toastId, accountId, restore })
 }
 
 /** Puts a card back after Undo or a failed send: inline if its message is still open, else docked. */
@@ -748,6 +779,7 @@ async function undoSend(outboxId: string): Promise<void> {
   try {
     const input = await api.cancelScheduled(outboxId)
     queued.delete(outboxId)
+    if (q?.restore) return void toast(await q.restore(input))
     if (q && getSession(q.sessionId)) bringBack(q.sessionId, { dirty: true })
     else {
       const s = fromInput(input, { dirty: true })
@@ -792,16 +824,43 @@ export function startComposeEvents(): () => void {
     queued.delete(e.id)
     autosave.forget(q.sessionId)
     removeSession(q.sessionId)
+    const messageId = e.messageId
     toast({
       id: q.toastId,
       text: 'Message sent',
-      actions: [{ label: 'View Message', run: () => env.selectMailbox(q.accountId, 'sent') }]
+      actions: [{ label: 'View Message', run: () => void viewSent(q.accountId, messageId) }]
     })
     env.refreshIfShowing(q.accountId, 'sent')
     env.refreshIfShowing(q.accountId, 'drafts')
   })
   void collectFailed()
   return off
+}
+
+/** Scheduled > Send Now: it goes after the undo delay, and Undo puts it back on its schedule. */
+export async function sendScheduledNow(info: ScheduledInfo): Promise<void> {
+  try {
+    const q = await api.sendScheduledNow(info.id)
+    trackQueued(q, '', info.accountId, async (input) => {
+      try {
+        await api.scheduleSend(input, info.sendAt)
+        return `Back on schedule for ${formatWhen(new Date(info.sendAt))}`
+      } catch {
+        // Out of the outbox either way: open it rather than lose it.
+        openInput(input)
+        return "Couldn't put it back on schedule, so it's open for editing"
+      }
+    })
+  } catch (e) {
+    toast({ text: errText(e), tone: 'error' })
+  }
+}
+
+/** "View Message" after sending: the sent copy selected in Sent, or just the folder when it can't be found. */
+async function viewSent(accountId: string, messageId: string | undefined): Promise<void> {
+  const found = messageId ? await api.findSent(accountId, messageId).catch(() => null) : null
+  if (found) env.openMessage(found)
+  else env.selectMailbox(accountId, 'sent')
 }
 
 /**
@@ -872,9 +931,9 @@ export function answerConfirm(id: string, choice: 'ok' | 'alt' | 'cancel'): void
   if (!c || choice === 'cancel') return
   if (choice === 'alt' && c.alt?.kind === 'attach') return void pickAttachments(id)
   if (c.kind === 'close-unsaved') return void close(id, true)
-  const skip = [...(c.kind === 'send-no-attachment' ? ['send-empty' as const] : []), c.kind]
+  const skip = answeredThrough(c.kind)
   if (c.scheduleAt) return void schedule(id, new Date(c.scheduleAt), skip)
-  void send(id, skip)
+  void send(id, skip, c.archive)
 }
 
 // ---------- Templates and AI ----------
@@ -911,9 +970,37 @@ export function saveTemplate(id: string, name: string, overwriteId?: string): vo
   toast(overwriteId ? 'Template updated' : 'Template saved')
 }
 
+/** Deletes a template, with Undo that puts it back where it was. */
 export function deleteTemplate(templateId: string): void {
-  env.setSettings({ ...env.settings, templates: env.settings.templates.filter((t) => t.id !== templateId) })
+  const list = env.settings.templates
+  const at = list.findIndex((t) => t.id === templateId)
+  const removed = list[at]
+  if (!removed) return
+  env.setSettings({ ...env.settings, templates: list.filter((t) => t.id !== templateId) })
+  toast({
+    text: `Template “${removed.name}” deleted`,
+    actions: [
+      {
+        label: 'Undo',
+        run: () => {
+          const now = env.settings.templates
+          if (now.some((t) => t.id === removed.id)) return
+          const i = Math.min(at, now.length)
+          env.setSettings({ ...env.settings, templates: [...now.slice(0, i), removed, ...now.slice(i)] })
+        }
+      }
+    ]
+  })
 }
+
+/** Settings > Composing: renames a template or changes its text. */
+export function updateTemplate(templateId: string, patch: Partial<Pick<Template, 'name' | 'text'>>): void {
+  const templates = env.settings.templates.map((t) => (t.id === templateId ? { ...t, ...patch } : t))
+  env.setSettings({ ...env.settings, templates })
+}
+
+/** Templates > Edit templates…: Settings > Composing, where the main window has it. */
+export const templateEditor = (): (() => void) | undefined => env.editTemplates
 
 /**
  * Asks Claude for a reply to the message being answered and puts it at the top of the body. Sends that message's
@@ -1043,7 +1130,10 @@ export function startPopoutEvents(): () => void {
   return api.onPopoutMessage((raw) => {
     const m = raw as PopoutMessage
     if (m.type === 'adopt') adoptSession(m.session, m.unsaved)
-    else if (m.type === 'queued') trackQueued(m.queued, '', m.accountId)
+    else if (m.type === 'queued') {
+      trackQueued(m.queued, '', m.accountId)
+      if (m.archive) env.archive(m.archive)
+    }
     else if (m.type === 'scheduled') scheduledToast(m.info, new Date(m.at), m.reply)
     else if (m.type === 'discarded') discardedToast(m.session)
     else if (m.type === 'settings') env.setSettings(m.settings)
@@ -1057,7 +1147,7 @@ export function startPopoutEvents(): () => void {
  */
 async function replyInWindow(m: Extract<PopoutMessage, { type: 'reply' }>): Promise<void> {
   const open = allSessions().some((s) => s.reply?.key === m.summary.key && !s.hidden)
-  const id = await reply(m.mode, m.summary, m.detail, m.allowRemote, 'docked')
+  const id = await reply(m.mode, m.summary, m.detail, m.allowRemote, 'docked', m.selection)
   if (id && !open) await openInWindow(id)
 }
 

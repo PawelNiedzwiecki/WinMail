@@ -90,6 +90,7 @@ const api: WinMailApi = {
   scheduleSend: (input, sendAt) => call('outbox:schedule', input, sendAt),
   listScheduled: () => call('outbox:list'),
   cancelScheduled: (id) => call('outbox:cancel', id),
+  sendScheduledNow: (id) => call('outbox:sendNow', id),
   onScheduledChanged: (cb) => on('outbox:changed', cb),
 
   listWaiting: () => call('waiting:list'),
@@ -97,6 +98,7 @@ const api: WinMailApi = {
   restoreWaiting: (item) => call('waiting:restore', item),
   waitLonger: (id, days) => call('waiting:longer', id, days),
   waitingMessage: (id) => call('waiting:message', id),
+  findSent: (id, messageId) => call('mail:findSent', id, messageId),
   onWaitingChanged: (cb) => on('waiting:changed', cb),
   onWaitingOpen: (cb) => on('waiting:open', cb),
   getDelivery: () => call('delivery:state'),

@@ -2,7 +2,7 @@ import { FileText, Image as ImageIcon, X } from 'lucide-react'
 import type { Account } from '@shared/types'
 import { formatSize } from '../../format'
 import { removeAttachment } from '../../compose/actions'
-import { isBlocked } from '../../compose/checks'
+import { attachmentSize, isBlocked } from '../../compose/checks'
 import type { ComposeAttachment } from '../../compose/sessions'
 
 interface Props {
@@ -13,9 +13,10 @@ interface Props {
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg|heic)$/i
 
-/** Files to be sent, under the text. A spinner means the file is still being fetched. */
+/** Files to be sent, under the text, and their total against the provider's limit. A spinner means the file is still being fetched. */
 export function AttachmentChips({ sessionId, attachments, account }: Props) {
   if (!attachments.length) return null
+  const size = account ? attachmentSize(attachments, account) : null
   return (
     <div className="attach-chips">
       {attachments.map((a) => {
@@ -40,6 +41,11 @@ export function AttachmentChips({ sessionId, attachments, account }: Props) {
           </span>
         )
       })}
+      {size && (
+        <div className={`attach-total${size.over ? ' is-over' : ''}`} role={size.over ? 'alert' : undefined}>
+          {size.text}
+        </div>
+      )}
     </div>
   )
 }

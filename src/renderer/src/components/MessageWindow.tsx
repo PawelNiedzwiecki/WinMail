@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, type InviteAnswer, type MessageDetail, type MessageSu
 import { api } from '../api'
 import { setComposeEnv } from '../compose/actions'
 import type { PopoutMessage } from '../compose/popout'
+import { selectedInMessage } from '../compose/selection'
 import type { ReplyMode } from '../compose/sessions'
 import { applyReduceMotion } from '../motion'
 import { printDocument } from '../print'
@@ -43,6 +44,8 @@ export default function MessageWindowApp() {
         defaultAccountId: () => payload.accountId,
         refreshIfShowing: () => {},
         selectMailbox: () => {},
+        openMessage: () => {},
+        archive: () => {},
         setSettings: () => {},
         focusList: () => {},
         selectedKey: () => null
@@ -71,7 +74,8 @@ export default function MessageWindowApp() {
   const allowRemote = settings.loadRemoteContent || remoteAllowed
 
   const reply = (mode: ReplyMode) => {
-    const m: PopoutMessage = { type: 'reply', mode, summary, detail, allowRemote }
+    const selection = mode === 'forward' ? null : selectedInMessage(summary.key)
+    const m: PopoutMessage = { type: 'reply', mode, summary, detail, allowRemote, selection }
     api.popoutSend(m)
   }
 

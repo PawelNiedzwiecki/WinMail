@@ -66,6 +66,8 @@ export function createMockApi(): WinMailApi {
   const undoQueue = new Map<string, { input: SendInput; timer: number }>()
   let failedSends: FailedSend[] = []
   const outboxListeners = new Set<(e: OutboxEvent) => void>()
+  /** Message-ID of the last message the mock sent, for the outbox's sent event. */
+  let lastSentId = ''
   const outboxEvent = (e: OutboxEvent) => outboxListeners.forEach((cb) => cb(e))
   /** What each saved draft was made from, so reopening it gets every field back. */
   const draftInputs = new Map<string, SendInput>()
@@ -866,6 +868,7 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
       const sent = boxes[input.accountId]?.find((b) => b.specialUse === 'sent')
       const copy = msg(input.accountId, sent?.path ?? 'Sent', ['Me', 'me'], input.subject, input.text, 0, { seen: true, html: input.html ?? null })
       if (sent) messages.push(copy)
+      lastSentId = copy.messageId!
       waitingSent(input, copy.messageId!)
       if (input.draftUid) await api.deleteDraft(input.accountId, input.draftUid)
     },
@@ -881,7 +884,7 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
           return
         }
         await api.send(input)
-        outboxEvent({ id, kind: 'undo', state: 'sent' })
+        outboxEvent({ id, kind: 'undo', state: 'sent', messageId: lastSentId })
       }, delay)
       undoQueue.set(id, { input, timer })
       return { id, sendAt: new Date(Date.now() + delay).toISOString() }
@@ -939,6 +942,13 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
     async listScheduled() {
       return scheduled.map(({ input: _i, ...info }) => info)
     },
+    async sendScheduledNow(id) {
+      const item = scheduled.find((s) => s.id === id)
+      if (!item) throw new Error('This message has already been sent.')
+      scheduled = scheduled.filter((s) => s.id !== id)
+      scheduledChanged()
+      return api.queueSend(item.input)
+    },
     async cancelScheduled(id) {
       const queued = undoQueue.get(id)
       if (queued) {
@@ -979,6 +989,11 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
       waiting = waiting.map((w) => (w.id === id ? next : w))
       waitingChanged()
       return next
+    },
+    async findSent(accountId, messageId) {
+      await sleep(150)
+      const m = messages.find((x) => x.accountId === accountId && x.messageId === messageId)
+      return m ? summary(m) : null
     },
     async waitingMessage(id) {
       await sleep(150)

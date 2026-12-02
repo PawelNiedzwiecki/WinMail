@@ -77,6 +77,7 @@ export function ComposeForm({ id, showSubject }: { id: string; showSubject: bool
       fn()
     }
     if (isKey(e, KEYS.send)) stop(() => void send(id))
+    else if (isKey(e, KEYS.sendArchive) && s.reply) stop(() => void send(id, [], true))
     else if (isKey(e, KEYS.save)) stop(() => void save(id))
     else if (isKey(e, KEYS.close)) stop(() => void close(id))
     else if (isKey(e, KEYS.discard)) stop(() => void discard(id))

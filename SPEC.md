@@ -85,7 +85,9 @@ Defined in `src/shared/types.ts` (`WinMailApi`), bridged in `src/preload/index.t
 | saveAttachment | `mail:saveAttachment` | Save dialog + write |
 | answerInvite / openInvite | `mail:answerInvite`, `mail:openInvite` | RSVP to a calendar invitation (iMIP REPLY to the organiser); open its .ics in the default calendar app |
 | send | `mail:send` | SMTP send (+ append to Sent where needed) |
-| queueSend / cancelScheduled / takeFailedSends / onOutbox | `outbox:queue`, `outbox:cancel`, `outbox:takeFailed`, event `outbox:event` | Undo send: held for `undoSendSec`, then sent; failures come back once |
+| queueSend / cancelScheduled / takeFailedSends / onOutbox | `outbox:queue`, `outbox:cancel`, `outbox:takeFailed`, event `outbox:event` | Undo send: held for `undoSendSec`, then sent; failures come back once. A sent event carries the Message-ID |
+| sendScheduledNow | `outbox:sendNow` | Send now: a scheduled message becomes an undo-send one, going after `undoSendSec` |
+| findSent | `mail:findSent` | A sent message's copy in Sent (All Mail on Gmail) by Message-ID, for View Message after sending |
 | addDroppedFiles / saveClipboardImage | `compose:addFiles`, `compose:saveImage` | Attach dropped files or a pasted image (paths are checked in main) |
 | showEmojiPanel / onCloseRequested / closeReady | `app:emoji`, `app:close-requested`, `app:close-ready` | Emoji picker; save drafts before the window closes |
 | listContacts / contactsStatus / onContactsChanged | `contacts:*` | Autocomplete |
@@ -169,7 +171,7 @@ New methods added by roadmap items are listed in the changelog entry that introd
 
 **Notifications.** Windows toasts for new inbox mail while no WinMail window is focused: sender avatar, subject and preview, inline reply (sent through the undo-send outbox), Archive and Mark as read; more than 3 at once become one summary with Mark all as read. Settings > Notifications: on/off, all mail / Primary only / people I know, per-account switches, preview (full / sender / hidden), sound, quiet hours, test button, unread count on the taskbar button. See NOTIFICATIONS.md.
 
-**Shortcuts.** Ctrl+N new, Ctrl+R reply, Ctrl+Shift+R reply all, Ctrl+Shift+F forward, Ctrl+F search, Ctrl+, settings, Del delete, Up/Down move selection (Shift extends), Ctrl+A select all, Ctrl+Enter send, Esc close. Optional Gmail keys: j/k, e, #, !, r, a, f, s, Shift+I/U, x, b, v, l (labels), z, c, /.
+**Shortcuts.** Ctrl+N new, Ctrl+R reply, Ctrl+Shift+R reply all, Ctrl+Shift+F forward, Ctrl+F search, Ctrl+, settings, Del delete, Up/Down move selection (Shift extends), Ctrl+A select all, Ctrl+Enter send, Ctrl+Shift+Enter send & archive (in a reply), Esc close. Optional Gmail keys: j/k, e, #, !, r, a, f, s, Shift+I/U, x, b, v, l (labels), z, c, /.
 
 ## 6. Changelog
 
@@ -315,7 +317,7 @@ New methods added by roadmap items are listed in the changelog entry that introd
 - **Conversations** (Settings, on by default): rows grouped by Gmail thread id, else Message-ID / References within an account, with a count badge; opening one marks it all read and shows earlier messages as collapsible cards above the newest (Gmail adds your Sent replies from All Mail). Actions apply to the whole conversation.
 - **Move to…** folder picker (type to filter), **Snooze** (later today, tomorrow, this weekend, next week, or a date) from the toolbar, context menu, More menu, `v` / `b`.
 - **Reading pane:** More menu (Print, Show Original with Copy / Save as .eml, Summarise with a Claude key, Move to, Snooze); mailing-list banner with Unsubscribe (RFC 8058 one-click POST, else a prefilled mailto message, else the link).
-- **Sidebar:** Scheduled entry while sends are scheduled (Edit or Cancel send, with Undo); right-click a folder for Mark All as Read.
+- **Sidebar:** Scheduled entry while sends are scheduled (Send Now, Edit or Cancel send, with Undo; Send Now goes after the undo-send delay, and its Undo puts the message back on its schedule); right-click a folder for Mark All as Read.
 - **Gmail inbox tabs:** All, Primary, Social, Promotions, Updates, Forums on a Google account's Inbox (`category:` search).
 - **Notifications:** clicking one opens that message.
 - **Settings > General:** Notifications, Group by conversation, Gmail-style single-key shortcuts, Claude API key.

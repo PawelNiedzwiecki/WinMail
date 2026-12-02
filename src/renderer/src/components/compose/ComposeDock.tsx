@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { activate, expand } from '../../compose/actions'
 import { layoutDock, MORE_W } from '../../compose/dockLayout'
+import { cardTitle } from '../../compose/addresses'
 import { getSession, useSessionList } from '../../compose/sessions'
 import { exitTransition } from '../../motion'
 import { ContextMenu, type MenuItem } from '../ContextMenu'
@@ -25,7 +26,7 @@ export function ComposeDock() {
   const layout = useMemo(() => layoutDock(docked.filter((e) => !e.expanded), width), [docked, width])
 
   const hiddenItems: MenuItem[] = layout.hidden.map((id) => ({
-    label: getSession(id)?.subject.trim() || 'New Message',
+    label: cardTitle(getSession(id) ?? { subject: '', to: [], cc: [], bcc: [] }),
     onSelect: () => activate(id)
   }))
 

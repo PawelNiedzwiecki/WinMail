@@ -246,6 +246,7 @@ export function registerIpc(
   handle('outbox:takeFailed', () => outbox.takeFailed())
   handle('outbox:list', () => outbox.list())
   handle('outbox:cancel', (id: string) => outbox.cancel(id))
+  handle('outbox:sendNow', (id: string) => outbox.sendNow(id))
   ipcMain.on('app:emoji', () => app.showEmojiPanel())
 
   handle('waiting:list', () => waiting.list())
@@ -256,6 +257,7 @@ export function registerIpc(
     return waiting.longer(id, days)
   })
   handle('waiting:message', (id: string) => waiting.message(id))
+  handle('mail:findSent', (id: string, messageId: string) => mail.findSent(id, messageId))
 
   handle('delivery:state', () => deliveries.state())
   handle('delivery:now', () => deliveries.deliverNow())
