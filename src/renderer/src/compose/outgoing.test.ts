@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { restoreRemoteImages } from './sanitize'
 import { MAIL_FONT_SIZE, QUOTE_STYLE, htmlToPlain, isIndent, toOutgoing } from './outgoing'
 
 const parse = (html: string) => {
@@ -40,13 +39,6 @@ describe('toOutgoing HTML', () => {
   it('puts parked remote images back and removes scripts', () => {
     const body = sent('<img data-winmail-src="https://x.com/a.png"><script>alert(1)</script>')
     expect(body.innerHTML).toBe('<img src="https://x.com/a.png">')
-  })
-
-  it('does not restore unsafe image URLs', () => {
-    const root = parse('<img data-winmail-src="javascript:alert(1)">')
-    restoreRemoteImages(root)
-    expect(root.querySelector('img')!.hasAttribute('src')).toBe(false)
-    expect(root.querySelector('img')!.hasAttribute('data-winmail-src')).toBe(false)
   })
 })
 

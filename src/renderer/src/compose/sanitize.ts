@@ -114,12 +114,7 @@ export function parkRemoteImages(root: ParentNode): void {
 
 export function restoreRemoteImages(root: ParentNode): void {
   root.querySelectorAll('img[data-winmail-src]').forEach((img) => {
-    const src = img.getAttribute('data-winmail-src')
-    if (!src || !/^https?:/i.test(src)) {
-      img.removeAttribute('data-winmail-src')
-      return
-    }
-    img.setAttribute('src', src)
+    img.setAttribute('src', img.getAttribute('data-winmail-src')!)
     img.removeAttribute('data-winmail-src')
   })
 }
