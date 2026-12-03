@@ -611,13 +611,14 @@ function fromInput(input: SendInput, patch: Partial<ComposeSession>): ComposeSes
   })
 }
 
-/** Opens a message from a Drafts mailbox for editing, or the card that already has it. */
+/** Opens a message from a Drafts mailbox for editing, or the card or pop-out window that already has it. */
 export async function openFromDrafts(m: MessageSummary): Promise<void> {
   const open = allSessions().find((s) => s.accountId === m.accountId && s.draftUid === m.uid)
   if (open) {
     if (!open.hidden) activate(open.id)
     return
   }
+  if (await api.focusPopoutDraft(m.accountId, m.uid).catch(() => false)) return
   try {
     const s = fromInput(await api.openDraft(m.accountId, m.mailbox, m.uid, m.uidValidity), {})
     putSession(s)
@@ -738,7 +739,8 @@ export async function send(id: string, skip: Confirm['kind'][] = [], archive = f
       const q = await api.queueSend(input)
       if (IS_POPOUT) {
         // The main window keeps the Undo toast and the sent notice, and archives; this window is done.
-        tell({ type: 'queued', queued: q, accountId: s.accountId, archive: source })
+        const card = { ...s, confirm: undefined, banner: undefined, draftUid: autosave.lastUid(id) ?? s.draftUid }
+        tell({ type: 'queued', queued: q, accountId: s.accountId, archive: source, session: card })
         autosave.forget(id)
         removeSession(id)
         return
@@ -754,7 +756,7 @@ export async function send(id: string, skip: Confirm['kind'][] = [], archive = f
   }
 }
 
-/** The "Sending…" toast with Undo, and the link from the outbox item to its card (none for a pop-out's). */
+/** The "Sending…" toast with Undo, and the link from the outbox item to its card (`restore` for a pop-out's). */
 function trackQueued(q: QueuedSend, sessionId: string, accountId: string, restore?: Queued['restore']): void {
   const undoable = Date.parse(q.sendAt) - Date.now() > 500
   const toastId = toast({
@@ -1152,7 +1154,7 @@ export function startPopoutEvents(): () => void {
     const m = raw as PopoutMessage
     if (m.type === 'adopt') adoptSession(m.session, m.unsaved)
     else if (m.type === 'queued') {
-      trackQueued(m.queued, '', m.accountId)
+      trackQueued(m.queued, '', m.accountId, () => reopenWindow(m.session))
       if (m.archive) env.archive(m.archive)
     }
     else if (m.type === 'scheduled') scheduledToast(m.info, new Date(m.at), m.reply)
@@ -1160,6 +1162,16 @@ export function startPopoutEvents(): () => void {
     else if (m.type === 'settings') env.setSettings(m.settings)
     else if (m.type === 'reply') void replyInWindow(m)
   })
+}
+
+/** Undo send for a message sent from a pop-out: its card opens in a window again, or in the dock if it can't. */
+async function reopenWindow(s: ComposeSession): Promise<string> {
+  try {
+    await api.openComposeWindow({ session: { ...s, dirty: true }, unsaved: true } satisfies PopoutPayload)
+  } catch {
+    adoptSession(s, true)
+  }
+  return 'Sending undone'
 }
 
 /**

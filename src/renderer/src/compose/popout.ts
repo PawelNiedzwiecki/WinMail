@@ -20,8 +20,11 @@ export interface PopoutPayload {
  */
 export type PopoutMessage =
   | { type: 'adopt'; session: ComposeSession; unsaved: boolean }
-  /** `archive`: Send & archive, so the main window archives the message answered. */
-  | { type: 'queued'; queued: QueuedSend; accountId: string; archive?: MessageSummary }
+  /**
+   * `archive`: Send & archive, so the main window archives the message answered. `session`: the card as
+   * sent, so Undo can open it in a window again.
+   */
+  | { type: 'queued'; queued: QueuedSend; accountId: string; archive?: MessageSummary; session: ComposeSession }
   | { type: 'scheduled'; info: ScheduledInfo; at: string; reply: ComposeSession['reply'] }
   | { type: 'discarded'; session: ComposeSession }
   | { type: 'settings'; settings: Settings }

@@ -908,6 +908,10 @@ export interface WinMailApi {
   popoutPayload(): Promise<unknown | null>
   /** Ids of the pop-out windows that are open. */
   listPopouts(): Promise<string[]>
+  /** In a pop-out window: the server draft its card is saved as now. */
+  popoutDraft(accountId: string, uid: number): void
+  /** Brings forward the pop-out holding that draft; false when none does. */
+  focusPopoutDraft(accountId: string, uid: number): Promise<boolean>
   /** In a pop-out window: tells the main window something, e.g. to take the card back. */
   popoutSend(message: unknown): void
   onPopoutMessage(cb: (message: unknown) => void): () => void

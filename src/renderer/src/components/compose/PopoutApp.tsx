@@ -113,6 +113,10 @@ function Card({ id }: { id: string }) {
   useEffect(() => {
     document.title = title
   }, [title])
+  // So that opening this draft from the Drafts list brings this window forward.
+  useEffect(() => {
+    if (s?.draftUid !== undefined) api.popoutDraft(s.accountId, s.draftUid)
+  }, [s?.accountId, s?.draftUid])
   if (!s) return null
   return (
     <section className="compose popout" aria-label={title} data-compose={id}>
