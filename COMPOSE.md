@@ -308,4 +308,3 @@ Tick each check and note the account or provider used.
 - Pop-outs: opening a draft from the Drafts list while its card is popped out opens a second copy; Undo send brings the card back to the main window's dock, not the pop-out; inline replies pop out to the dock first.
 - Font family, size and colour; alignment; image resize handles; @-mentions.
 - Rich (HTML) or multiple signatures per account; send-as aliases.
-- Unit tests (no test framework yet): `dockLayout`, `addresses`, `checks`, `quote`, `outgoing` are good first candidates.
