@@ -3368,3 +3368,13 @@ textarea {
 .link-pill.warn {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2), 0 0 0 1px #ff9f0a;
 }
+
+/* Read by screen readers, not shown. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

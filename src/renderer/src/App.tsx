@@ -115,7 +115,8 @@ import { groupThreads, type Thread } from './threads'
 import { applyReduceMotion, dur, ease } from './motion'
 import { drawAvatar, drawBadge } from './notifyArt'
 import { printDocument } from './print'
-import { dismiss as dismissToast, toast } from './toasts'
+import { once } from './once'
+import { dismiss as dismissToast, toast, type ToastAction } from './toasts'
 import { Resizer, usePaneWidth } from './components/Resizer'
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -1106,8 +1107,7 @@ export default function App() {
           void refresh(true)
         } catch (e) { showError(e) }
       }
-      lastUndo.current = undo
-      toast({ text: rule === 'never' ? `Moved to the Inbox. Mail from ${name} will stay there.` : `Moved to the Magazine. Mail from ${name} will go there too.`, actions: [{ label: 'Undo', run: () => void undo() }] })
+      toast({ text: rule === 'never' ? `Moved to the Inbox. Mail from ${name} will stay there.` : `Moved to the Magazine. Mail from ${name} will go there too.`, actions: [offerUndo(undo)] })
     } catch (e) {
       showError(e)
     }
@@ -1394,6 +1394,21 @@ export default function App() {
 
   // ---------- Actions ----------
 
+  /** An Undo for the toast and the Z key. It runs once, whichever is used first. */
+  const offerUndo = (run: () => Promise<void>): ToastAction => {
+    const undo: () => void = once(async () => {
+      if (lastUndo.current === undo) lastUndo.current = null
+      try {
+        await run()
+      } catch (e) {
+        showError(e)
+        void refresh(true)
+      }
+    })
+    lastUndo.current = undo
+    return { label: 'Undo', run: undo }
+  }
+
   /** Removes messages from the list and moves the selection to the next row. */
   const takeOut = (items: MessageSummary[]) => {
     const keys = new Set(items.map((m) => m.key))
@@ -1456,7 +1471,6 @@ export default function App() {
             : `moved to ${folderName(items[0]!.accountId, to.path)}`
     const undo = done.length
       ? async () => {
-          lastUndo.current = null
           try {
             const restored: string[] = []
             for (const d of done) {
@@ -1471,8 +1485,8 @@ export default function App() {
           void refresh(true, accountIds)
         }
       : null
-    lastUndo.current = undo
-    toast({ text: `${count(items.length)} ${what}`, actions: undo ? [{ label: 'Undo', run: () => void undo() }] : [] })
+    lastUndo.current = null
+    toast({ text: `${count(items.length)} ${what}`, actions: undo ? [offerUndo(undo)] : [] })
   }
 
   const snoozeMessages = async (items: MessageSummary[], at: Date) => {
@@ -1490,8 +1504,7 @@ export default function App() {
           void refresh(true, new Set(items.map((m) => m.accountId)))
         } catch (e) { showError(e) }
       }
-      lastUndo.current = undo
-      toast({ text: `${count(items.length)} snoozed until ${formatWhen(at)}`, actions: [{ label: 'Undo', run: () => void undo() }] })
+      toast({ text: `${count(items.length)} snoozed until ${formatWhen(at)}`, actions: [offerUndo(undo)] })
     } catch (e) {
       showError(e)
       putBack(items)
@@ -1513,13 +1526,17 @@ export default function App() {
       const undo = async () => {
         for (const b of before) {
           const m = changed.find((x) => x.key === b.key)!
-          await api.setFlags(m.accountId, m.mailbox, [m.uid], { seen: b.seen, flagged: b.flagged }, m.uidValidity)
-          patchMessage(b.key, { seen: b.seen, flagged: b.flagged })
+          // Only what this change set: anything else may have changed since.
+          const old = {
+            ...(flags.seen !== undefined && { seen: b.seen }),
+            ...(flags.flagged !== undefined && { flagged: b.flagged })
+          }
+          await api.setFlags(m.accountId, m.mailbox, [m.uid], old, m.uidValidity)
+          patchMessage(b.key, old)
         }
         if (flags.seen !== undefined) before.forEach((b) => { const m = changed.find((x) => x.key === b.key)!; if (b.seen !== flags.seen) adjustUnseen(m, b.seen ? 1 : -1) })
       }
-      lastUndo.current = undo
-      toast({ text: 'Message updated', actions: [{ label: 'Undo', run: () => void undo() }] })
+      toast({ text: 'Message updated', actions: [offerUndo(undo)] })
     } catch (e) {
       for (const b of before) patchMessage(b.key, { seen: b.seen, flagged: b.flagged })
       showError(e)
@@ -1545,8 +1562,7 @@ export default function App() {
           patchMessages(new Set(changed.map((m) => m.key)), { seen: false })
           setMailboxes((all) => ({ ...all, [accountId]: (all[accountId] ?? []).map((b) => b.path === path ? { ...b, unseen: b.unseen + uids.length } : b) }))
         }
-        lastUndo.current = undo
-        toast({ text: `${uids.length} marked as read`, actions: [{ label: 'Undo', run: () => void undo() }] })
+        toast({ text: `${uids.length} marked as read`, actions: [offerUndo(undo)] })
       }
     } catch (e) {
       showError(e)
@@ -1603,7 +1619,6 @@ export default function App() {
     const accountId = changed[0]!.accountId
     const inverse: LabelChange = { add: remove, remove: add }
     const undo = async () => {
-      lastUndo.current = null
       try {
         // Messages that left their folder (a Gmail label taken off in its own folder) are found where they went.
         const left = new Set(moved.length ? gone.map((m) => m.key) : [])
@@ -1625,11 +1640,10 @@ export default function App() {
         void refresh(true, new Set(changed.map((m) => m.accountId)))
       }
     }
-    lastUndo.current = undo
     labelToastId.current = toast({
       id: labelToastId.current ?? undefined,
       text: labelToast(change, changed.length, (id) => labelName(accountId, id)),
-      actions: [{ label: 'Undo', run: () => void undo() }]
+      actions: [offerUndo(undo)]
     })
     return true
   }

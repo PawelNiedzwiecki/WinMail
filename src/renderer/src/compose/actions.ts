@@ -10,7 +10,7 @@ import type {
   Template
 } from '@shared/types'
 import { api } from '../api'
-import { dismiss, toast } from '../toasts'
+import { dismiss, toast, updateToast } from '../toasts'
 import { parseList, switchedRecipients } from './addresses'
 import * as autosave from './autosave'
 import { answeredThrough, blockingProblem, confirmations } from './checks'
@@ -758,7 +758,8 @@ export async function send(id: string, skip: Confirm['kind'][] = [], archive = f
 function trackQueued(q: QueuedSend, sessionId: string, accountId: string, restore?: Queued['restore']): void {
   const undoable = Date.parse(q.sendAt) - Date.now() > 500
   const toastId = toast({
-    text: sendCountdown(q.sendAt),
+    text: undoable ? sendCountdown(q.sendAt) : 'Sending…',
+    spoken: 'Sending…',
     busy: true,
     duration: 0,
     actions: undoable ? [{ label: 'Undo', run: () => void undoSend(q.id) }] : []
@@ -766,7 +767,9 @@ function trackQueued(q: QueuedSend, sessionId: string, accountId: string, restor
   queued.set(q.id, { sessionId, toastId, accountId, restore })
   if (undoable) countdowns.set(q.id, window.setInterval(() => {
     if (!queued.has(q.id)) return
-    toast({ id: toastId, text: sendCountdown(q.sendAt), busy: true, duration: 0, actions: [{ label: 'Undo', run: () => void undoSend(q.id) }] })
+    const shown = updateToast(toastId, { text: sendCountdown(q.sendAt), spoken: 'Sending…', busy: true, duration: 0, actions: [{ label: 'Undo', run: () => void undoSend(q.id) }] })
+    // Dismissed: stay dismissed.
+    if (!shown) stopCountdown(q.id)
   }, 1000))
 }
 
