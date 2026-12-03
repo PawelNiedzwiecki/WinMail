@@ -10,6 +10,8 @@ export interface Toast {
   text: string
   tone: 'info' | 'error'
   actions: ToastAction[]
+  /** What screen readers hear instead of `text`, so a countdown isn't announced every second. */
+  spoken?: string
   /** Spinner before the text, e.g. while a message is being sent. */
   busy: boolean
   /** Milliseconds; 0 keeps it until dismissed or replaced. */
@@ -22,6 +24,7 @@ export type ToastInput =
       text: string
       tone?: Toast['tone']
       actions?: ToastAction[]
+      spoken?: string
       busy?: boolean
       duration?: number
       /** Replaces the toast with this id, e.g. "Sending…" becoming "Message sent". */
@@ -75,6 +78,7 @@ export function toast(input: ToastInput): number {
     text: t.text,
     tone,
     actions: t.actions ?? [],
+    spoken: t.spoken,
     busy: t.busy ?? false,
     duration: t.duration ?? (tone === 'error' ? ERROR_MS : INFO_MS)
   }
@@ -85,6 +89,13 @@ export function toast(input: ToastInput): number {
   arm(item)
   emit()
   return id
+}
+
+/** Replaces a toast that is still showing. False, and nothing shown, once it was dismissed or dropped off. */
+export function updateToast(id: number, input: Exclude<ToastInput, string>): boolean {
+  if (!list.some((x) => x.id === id)) return false
+  toast({ ...input, id })
+  return true
 }
 
 export function dismiss(id: number): void {

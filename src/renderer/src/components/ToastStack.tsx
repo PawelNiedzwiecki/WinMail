@@ -9,6 +9,12 @@ export function ToastStack() {
   const toasts = useToasts()
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
+  // Dismissing the last toast from under the pointer sends no mouseleave or blur, which would pause every later one.
+  useEffect(() => {
+    if (toasts.length) return
+    setHovered(false)
+    setFocused(false)
+  }, [toasts.length])
   useEffect(() => {
     const sync = () => setToastsPaused(hovered || focused || !document.hasFocus())
     window.addEventListener('focus', sync)
@@ -37,7 +43,8 @@ export function ToastStack() {
           >
             {t.busy && <span className="spinner" />}
             {t.tone === 'error' && <CircleAlert size={16} className="toast-icon" aria-hidden />}
-            <span className="toast-text">{t.text}</span>
+            <span className="toast-text" aria-hidden={t.spoken ? true : undefined}>{t.text}</span>
+            {t.spoken && <span className="sr-only">{t.spoken}</span>}
             {t.actions.map((a) => (
               <button
                 key={a.label}
