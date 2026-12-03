@@ -26,6 +26,12 @@ jobs:
           node-version: 22
           cache: yarn
       - run: yarn install --frozen-lockfile
+      # The tag is the version: the installer and latest.yml take it from package.json, and updates compare it.
+      - name: Set the version from the tag
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
       # The Google OAuth client built into the installer (repository secrets). Without them the build still works,
       # and people add their own client in Settings > Accounts > Google sign-in.
       - run: yarn dist:win
