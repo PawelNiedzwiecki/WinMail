@@ -1,5 +1,6 @@
 import {
   AlarmClock,
+  AlarmClockOff,
   Archive,
   FileCode,
   Flag,
@@ -13,6 +14,7 @@ import {
   MessagesSquare,
   Newspaper,
   Printer,
+  RefreshCw,
   Reply,
   ReplyAll,
   ShieldAlert,
@@ -50,6 +52,7 @@ import {
   type ProviderId,
   type ScheduledInfo,
   type Settings,
+  type SnoozedInfo,
   type Unsubscribe,
   type WaitingInfo
 } from '@shared/types'
@@ -109,6 +112,10 @@ import { makeBrief } from '@shared/brief'
 import { markReadDelay } from '@shared/reading'
 import { addRemoteAllowed, remoteAllowedBy } from '@shared/remoteContent'
 import { restorableSelection } from './listPlace'
+import { allMailFolders } from '@shared/searchScope'
+import { wakeTimes } from '@shared/snooze'
+import { DRAG_TYPE, setDragGhost } from './drag'
+import { rememberFolder } from './recentFolders'
 import { UI_KEYS, loadUi, parseBool, parseChoice, parseSelection, saveUi, selectionExists } from './uiState'
 import { formatWhen } from './compose/schedule'
 import { groupThreads, type Thread } from './threads'
@@ -312,6 +319,7 @@ type Dialog =
   | { kind: 'labels'; items: MessageSummary[] }
   | { kind: 'snooze'; items: MessageSummary[] }
   | { kind: 'delete'; items: MessageSummary[]; forever: number }
+  | { kind: 'empty'; accountId: string; path: string }
   | { kind: 'source'; subject: string; source: string }
   | { kind: 'scheduled' }
   | { kind: 'waiting'; focusId?: string }
@@ -383,6 +391,8 @@ export default function App() {
   const [adding, setAdding] = useState<boolean | ProviderId>(false)
   const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null)
   const [boxMenu, setBoxMenu] = useState<{ accountId: string; path: string; x: number; y: number } | null>(null)
+  /** Right-click on All Inboxes. */
+  const [allMenu, setAllMenu] = useState<{ x: number; y: number } | null>(null)
 
   /** Every selected row when more than one is; empty while a single message is selected. */
   const [checked, setChecked] = useState<Set<string>>(new Set())
@@ -396,6 +406,11 @@ export default function App() {
   /** Server search results; null while the search box is empty. */
   const [searchResults, setSearchResults] = useState<MessageSummary[] | null>(null)
   const [searching, setSearching] = useState(false)
+  /** The selection "Search all mail" was pressed on; picking another folder narrows the search again. */
+  const [wideFor, setWideFor] = useState<Selection | null>(null)
+  const searchAll = wideFor === selection
+  /** What the search results on screen were asked for; `wide` names the folders "Search all mail" asked. */
+  const [searched, setSearched] = useState<{ query: string; wide: string | null } | null>(null)
   /** The search box asks Claude (Enter) instead of searching as you type. */
   const [aiMode, setAiMode] = useState(false)
   /** The question Claude last answered and the search it made of it, edited through the chips. */
@@ -403,6 +418,8 @@ export default function App() {
   const [asking, setAsking] = useState(false)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [scheduled, setScheduled] = useState<ScheduledInfo[]>([])
+  /** Wake times of snoozed mail, read while the Snoozed folder is on screen. */
+  const [snoozed, setSnoozed] = useState<SnoozedInfo[]>([])
   /** Sent messages waiting for a reply (Waiting for). */
   const [waiting, setWaiting] = useState<WaitingInfo[]>([])
   /** Batched delivery: whether it is on and when the next Delivery is. */
@@ -644,6 +661,7 @@ export default function App() {
   // A drop outside a card must not navigate the window to the file; cards and text fields handle their own.
   useEffect(() => {
     const guard = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes(DRAG_TYPE)) return
       if (!(e.target as HTMLElement).closest?.('input, textarea, [contenteditable], [data-compose]')) e.preventDefault()
     }
     window.addEventListener('dragover', guard)
@@ -854,19 +872,25 @@ export default function App() {
     if (q.length < 2) {
       setSearchResults(null)
       setSearching(false)
+      setWideFor(null)
       return
     }
     // A label view is already a search across folders; typing narrows it here.
-    if (selection.kind === 'label') {
+    if (selection.kind === 'label' && !searchAll) {
       setSearchResults(null)
       setSearching(false)
       return
     }
     const t = window.setTimeout(async () => {
       const { selection: sel, accounts: list, mailboxes: boxes } = latest.current
-      if (sel.kind === 'label') return
-      const targets =
-        sel.kind === 'mailbox'
+      const oneAccountId = sel.kind === 'mailbox' || sel.kind === 'label' ? sel.accountId : null
+      const targets = searchAll
+        ? list
+            .filter((a) => a.enabled && (!oneAccountId || a.id === oneAccountId))
+            .flatMap((a) =>
+              allMailFolders(boxes[a.id], sel.kind === 'mailbox' ? sel.path : undefined).map((path) => ({ accountId: a.id, path }))
+            )
+        : sel.kind === 'mailbox'
           ? [{ accountId: sel.accountId, path: sel.path }]
           : sel.kind === 'magazine'
             ? list
@@ -881,10 +905,14 @@ export default function App() {
       if (failed && !found.length) showError(failed.reason)
       found.sort((a, b) => b.date.localeCompare(a.date))
       setSearchResults(found)
+      // Named, since only a Gmail account has one folder with everything in it.
+      const names = [...new Set(targets.map((x) => boxes[x.accountId]?.find((b) => b.path === x.path)?.name ?? x.path))]
+      const wide = searchAll ? new Intl.ListFormat('en-GB').format(names) : null
+      setSearched({ query: q, wide })
       setSearching(false)
     }, SEARCH_DELAY_MS)
     return () => window.clearTimeout(t)
-  }, [query, selection, enabledKey, aiMode])
+  }, [query, selection, enabledKey, aiMode, searchAll])
 
   // AI search: Claude's query (or the chips' edit of it) runs on the server, in the same places as a search.
   useEffect(() => {
@@ -1397,6 +1425,11 @@ export default function App() {
   /** Removes messages from the list and moves the selection to the next row. */
   const takeOut = (items: MessageSummary[]) => {
     const keys = new Set(items.map((m) => m.key))
+    // Rows outside the selection (dragged away, say) leave it where it is.
+    if (![...keys].some((k) => k === selectedKey || checked.has(k))) {
+      mapLists((list) => list.filter((m) => !keys.has(m.key)))
+      return keys
+    }
     const idx = rows.findIndex((m) => keys.has(m.key) || checked.has(m.key))
     const next = rows.slice(idx + 1).find((m) => !keys.has(m.key) && !checked.has(m.key)) ??
       rows.slice(0, Math.max(0, idx)).reverse().find((m) => !keys.has(m.key))
@@ -1421,13 +1454,39 @@ export default function App() {
   const stays = (m: MessageSummary, to: MoveTarget | { path: string }) =>
     typeof to === 'string' ? alreadyThere(to, folderUse(m), hasArchive(m.accountId)) : m.mailbox === to.path
 
+  /** The wake times of those of `items` that are snoozed, to forget or put back with them. */
+  const snoozeRecords = async (items: MessageSummary[]) => {
+    const inSnoozed = items.filter((m) => folderUse(m) === 'snoozed' && m.messageId)
+    if (!inSnoozed.length) return []
+    const times = wakeTimes(await api.listSnoozed())
+    return inSnoozed.map((m) => ({
+      accountId: m.accountId,
+      messageId: m.messageId!,
+      until: times.get(`${m.accountId}|${m.messageId}`) ?? null
+    }))
+  }
+  /** Writes wake times, one call for each account and time. */
+  const writeSnoozeTimes = async (records: { accountId: string; messageId: string; until: string | null }[]) => {
+    const groups = new Map<string, { accountId: string; until: string | null; ids: string[] }>()
+    for (const r of records) {
+      const k = `${r.accountId}|${r.until}`
+      const g = groups.get(k) ?? { accountId: r.accountId, until: r.until, ids: [] }
+      g.ids.push(r.messageId)
+      groups.set(k, g)
+    }
+    for (const g of groups.values()) await api.setSnoozeTime(g.accountId, g.ids, g.until)
+  }
+
   /** Moves messages to a special folder or any folder, with Undo. Messages already there are left alone. */
   const moveMessages = async (all: MessageSummary[], to: MoveTarget | { path: string }) => {
     const items = all.filter((m) => !stays(m, to))
     if (!items.length) return
     takeOut(items)
     const done: { accountId: string; from: string; res: MoveResult }[] = []
+    // Taken out of Snoozed, a message no longer waits to come back.
+    let woken: Awaited<ReturnType<typeof snoozeRecords>> = []
     try {
+      woken = await snoozeRecords(items)
       for (const g of byFolder(items)) {
         const res =
           typeof to === 'string'
@@ -1437,6 +1496,8 @@ export default function App() {
         const gone = to === 'trash' && deletesForever(mailboxes[g.accountId]?.find((b) => b.path === g.mailbox)?.specialUse)
         if (res && res.uids.length && !gone) done.push({ accountId: g.accountId, from: g.mailbox, res })
       }
+      if (woken.length) await writeSnoozeTimes(woken.map((r) => ({ ...r, until: null })))
+      if (typeof to !== 'string') rememberFolder(items[0]!.accountId, to.path)
     } catch (e) {
       showError(e)
       putBack(items)
@@ -1446,8 +1507,10 @@ export default function App() {
     const accountIds = new Set(items.map((m) => m.accountId))
     void loadMailboxes(accounts.filter((a) => accountIds.has(a.id)))
     const forever = to === 'trash' ? inBin(items).length : 0
-    const what =
-      forever && forever === items.length
+    const unsnoozed = to === 'inbox' && items.every((m) => folderUse(m) === 'snoozed')
+    const what = unsnoozed
+      ? 'unsnoozed'
+      : forever && forever === items.length
         ? 'deleted forever'
         : forever
           ? `deleted (${forever} forever)`
@@ -1463,6 +1526,7 @@ export default function App() {
               const result = await api.moveTo(d.accountId, d.res.path, d.res.uids, d.from, d.res.uidValidity)
               if (result) restored.push(...result.uids.map((uid) => `${d.accountId}|${d.from}|${uid}`))
             }
+            await writeSnoozeTimes(woken.filter((r) => r.until))
             if (restored.length) pendingOpen.current = restored[0]!
             toast('Move undone')
           } catch (e) {
@@ -1475,8 +1539,33 @@ export default function App() {
     toast({ text: `${count(items.length)} ${what}`, actions: undo ? [{ label: 'Undo', run: () => void undo() }] : [] })
   }
 
+  const allSnoozed = (items: MessageSummary[]) => items.length > 0 && items.every((m) => folderUse(m) === 'snoozed')
+  /** New wake time for messages already snoozed, with Undo. */
+  const changeSnoozeTime = async (items: MessageSummary[], at: Date) => {
+    const withId = items.filter((m) => m.messageId)
+    try {
+      if (!withId.length) throw new Error('Messages without a Message-ID cannot be snoozed.')
+      const before = await snoozeRecords(withId)
+      const next = before.map((r) => ({ ...r, until: at.toISOString() }))
+      const apply = async (records: typeof before) => {
+        await writeSnoozeTimes(records)
+        setSnoozed(await api.listSnoozed())
+      }
+      await apply(next)
+      const undo = async () => {
+        lastUndo.current = null
+        await apply(before).catch(showError)
+      }
+      lastUndo.current = undo
+      toast({ text: `${count(withId.length)} snoozed until ${formatWhen(at)}`, actions: [{ label: 'Undo', run: () => void undo() }] })
+    } catch (e) {
+      showError(e)
+    }
+  }
+
   const snoozeMessages = async (items: MessageSummary[], at: Date) => {
     if (!items.length) return
+    if (allSnoozed(items)) return changeSnoozeTime(items, at)
     takeOut(items)
     try {
       for (const g of byFolder(items)) await api.snooze(g.accountId, g.mailbox, g.uids, at.toISOString(), g.uidValidity)
@@ -1530,26 +1619,82 @@ export default function App() {
   const toggleSeen = (items = targets()) => items.length && setFlagsMany(items, { seen: !items.every((m) => m.seen) })
   const toggleFlag = (items = targets()) => items.length && setFlagsMany(items, { flagged: !items.some((m) => m.flagged) })
 
-  const markAllRead = async (accountId: string, path: string) => {
-    try {
-      const uids = await api.markAllRead(accountId, path)
-      const changed = messages.filter((m) => m.accountId === accountId && m.mailbox === path && uids.includes(m.uid) && !m.seen)
-      mapLists((list) => list.map((m) => (m.accountId === accountId && m.mailbox === path && uids.includes(m.uid) ? { ...m, seen: true } : m)))
+  /** Marks every message in these folders read, with one Undo for all of them. */
+  const markAllRead = async (folders: { accountId: string; path: string }[]) => {
+    const done: { accountId: string; path: string; uids: number[]; keys: string[] }[] = []
+    const adjust = (accountId: string, path: string, delta: number) =>
       setMailboxes((all) => ({
         ...all,
-        [accountId]: (all[accountId] ?? []).map((b) => (b.path === path ? { ...b, unseen: Math.max(0, b.unseen - uids.length) } : b))
+        [accountId]: (all[accountId] ?? []).map((b) => (b.path === path ? { ...b, unseen: Math.max(0, b.unseen + delta) } : b))
       }))
-      if (uids.length) {
-        const undo = async () => {
-          await api.setFlags(accountId, path, uids, { seen: false })
-          patchMessages(new Set(changed.map((m) => m.key)), { seen: false })
-          setMailboxes((all) => ({ ...all, [accountId]: (all[accountId] ?? []).map((b) => b.path === path ? { ...b, unseen: b.unseen + uids.length } : b) }))
-        }
-        lastUndo.current = undo
-        toast({ text: `${uids.length} marked as read`, actions: [{ label: 'Undo', run: () => void undo() }] })
+    // One account failing doesn't stop the others.
+    for (const { accountId, path } of folders) {
+      try {
+        const uids = await api.markAllRead(accountId, path)
+        if (!uids.length) continue
+        const set = new Set(uids)
+        const here = (m: MessageSummary) => m.accountId === accountId && m.mailbox === path && set.has(m.uid)
+        const keys = latest.current.messages.filter((m) => here(m) && !m.seen).map((m) => m.key)
+        mapLists((list) => list.map((m) => (here(m) ? { ...m, seen: true } : m)))
+        adjust(accountId, path, -uids.length)
+        done.push({ accountId, path, uids, keys })
+      } catch (e) {
+        showError(e)
       }
+    }
+    if (!done.length) return
+    const undo = async () => {
+      try {
+        for (const d of done) {
+          await api.setFlags(d.accountId, d.path, d.uids, { seen: false })
+          patchMessages(new Set(d.keys), { seen: false })
+          adjust(d.accountId, d.path, d.uids.length)
+        }
+      } catch (e) {
+        showError(e)
+      }
+    }
+    lastUndo.current = undo
+    const n = done.reduce((sum, d) => sum + d.uids.length, 0)
+    toast({ text: `${n} marked as read`, actions: [{ label: 'Undo', run: () => void undo() }] })
+  }
+
+  /** "Refresh" on a folder: the one on screen reloads; another is brought up to date on this PC. */
+  const refreshFolder = async (accountId: string, path: string) => {
+    const { selection: sel, mailboxes: boxes } = latest.current
+    const shown =
+      (sel.kind === 'mailbox' && sel.accountId === accountId && sel.path === path) ||
+      (sel.kind === 'all-inboxes' && path === inboxPath(boxes[accountId]))
+    if (shown) return refresh(false, new Set([accountId]))
+    try {
+      forgetFolder(accountId, path)
+      await api.listMessages(accountId, path, PAGE)
+      await loadMailboxes(latest.current.accounts.filter((a) => a.id === accountId))
     } catch (e) {
       showError(e)
+    }
+  }
+
+  /** The selection as it is when emptying ends, which may be a while after it began. */
+  const marksNow = useRef({ selectedKey, checked })
+  marksNow.current = { selectedKey, checked }
+  /** Empty Bin and Empty Junk, after the confirmation. */
+  const emptyFolder = async (accountId: string, path: string) => {
+    const name = folderName(accountId, path)
+    const id = toast({ text: `Emptying ${name}…`, busy: true, duration: 0 })
+    try {
+      await api.emptyFolder(accountId, path)
+      forgetFolder(accountId, path)
+      mapLists((list) => list.filter((m) => m.accountId !== accountId || m.mailbox !== path))
+      const prefix = `${accountId}|${path}|`
+      if (marksNow.current.selectedKey?.startsWith(prefix)) setSelectedKey(null)
+      if ([...marksNow.current.checked].some((k) => k.startsWith(prefix))) setChecked(new Set())
+      toast({ id, text: `${name} emptied` })
+      await loadMailboxes(latest.current.accounts.filter((a) => a.id === accountId))
+    } catch (e) {
+      toast({ id, text: errMsg(e), tone: 'error' })
+      // Some of it may be gone.
+      void refresh(true, new Set([accountId]))
     }
   }
 
@@ -1710,6 +1855,38 @@ export default function App() {
   }
   const askSnooze =(items = targets()) => items.length && setDialog({ kind: 'snooze', items })
 
+  // ---------- Dragging onto the sidebar ----------
+
+  /** The messages being dragged; a drag's data can't be read until it is dropped. */
+  const dragged = useRef<MessageSummary[]>([])
+  const startDrag = (key: string, data: DataTransfer) => {
+    // A row inside a multiple selection carries all of it; any other row its conversation.
+    const items = checked.has(key) ? targets() : withThread(visible.filter((m) => m.key === key))
+    dragged.current = items
+    data.setData(DRAG_TYPE, String(items.length))
+    data.effectAllowed = 'move'
+    setDragGhost(data, items.length)
+  }
+  /** Folders of the same account take the drop, unless the messages are all there already. */
+  const canDrop = (accountId: string, path: string) => {
+    const items = dragged.current
+    const use = mailboxes[accountId]?.find((b) => b.path === path)?.specialUse
+    return (
+      oneAccount(items) &&
+      items[0]!.accountId === accountId &&
+      use !== 'drafts' &&
+      use !== 'snoozed' &&
+      items.some((m) => m.mailbox !== path)
+    )
+  }
+  const dropMessages = (accountId: string, path: string) => {
+    const items = dragged.current
+    dragged.current = []
+    // Onto the Bin asks first when Settings says so.
+    if (mailboxes[accountId]?.find((b) => b.path === path)?.specialUse === 'trash') askTrash(items)
+    else void moveMessages(items, { path })
+  }
+
   const defaultAccountId = () => {
     if (selection.kind === 'mailbox' || selection.kind === 'label') return selection.accountId
     const preferred = enabled.find((a) => a.id === settings.defaultAccountId)
@@ -1723,10 +1900,10 @@ export default function App() {
     if (enabled.length) composeNew()
   }
 
-  const respond = (mode: ReplyMode, msg: MessageSummary | null = selected) => {
+  const respond = (mode: ReplyMode, msg: MessageSummary | null = selected, loaded: MessageDetail | null = detail) => {
     if (!msg) return
     if (isDraftsBox(msg)) return void openFromDrafts(msg)
-    const d = detail && detail.key === msg.key ? detail : null
+    const d = loaded && loaded.key === msg.key ? loaded : null
     // Text selected in the message is all a reply quotes.
     const selection = mode === 'forward' ? null : selectedInMessage(msg.key)
     void composeReply(mode, msg, d, allowRemoteFor(msg), undefined, selection)
@@ -1735,10 +1912,10 @@ export default function App() {
   const src = (sel: Selection) =>
     sel.kind === 'mailbox' ? mailboxes[sel.accountId]?.find((b) => b.path === sel.path) : undefined
 
-  const saveAttachment = async (index: number) => {
-    if (!selected) return
+  const saveAttachment = async (index: number, msg: MessageSummary | null = selected) => {
+    if (!msg) return
     try {
-      const path = await api.saveAttachment(selected.accountId, selected.mailbox, selected.uid, index, selected.uidValidity)
+      const path = await api.saveAttachment(msg.accountId, msg.mailbox, msg.uid, index, msg.uidValidity)
       if (path) toast(`Saved to ${path}`)
     } catch (e) {
       showError(e)
@@ -1856,7 +2033,12 @@ export default function App() {
     ...(selected && labelSupport(selected.accountId) !== 'none'
       ? [{ label: 'Labels…', icon: <Tag size={14} />, shortcut: settings.gmailShortcuts ? 'L' : undefined, onSelect: () => askLabels() }]
       : []),
-    { label: 'Snooze…', icon: <AlarmClock size={14} />, shortcut: settings.gmailShortcuts ? 'B' : undefined, onSelect: () => askSnooze() },
+    {
+      label: allSnoozed(targets()) ? 'Change time…' : 'Snooze…',
+      icon: <AlarmClock size={14} />,
+      shortcut: settings.gmailShortcuts ? 'B' : undefined,
+      onSelect: () => askSnooze()
+    },
     ...vipItem(selected),
     ...newsletterItems(selected)
   ]
@@ -1929,6 +2111,7 @@ export default function App() {
     const inInbox = items.every((x) => x.mailbox === inboxPath(mailboxes[x.accountId]))
     const inJunk = items.every((x) => folderUse(x) === 'junk')
     const archived = items.every((x) => stays(x, 'archive'))
+    const snoozedItems = allSnoozed(items)
     const allSeen = items.every((x) => x.seen)
     const anyFlagged = items.some((x) => x.flagged)
     const single = n === 1 || !checked.has(m.key)
@@ -1959,7 +2142,9 @@ export default function App() {
         : [
             inJunk
               ? { label: 'Not Junk', icon: <ShieldCheck size={14} />, onSelect: () => moveMessages(items, 'inbox') }
-              : { label: 'Move to Inbox', icon: <Inbox size={14} />, onSelect: () => moveMessages(items, 'inbox') }
+              : snoozedItems
+                ? { label: 'Unsnooze', icon: <AlarmClockOff size={14} />, onSelect: () => moveMessages(items, 'inbox') }
+                : { label: 'Move to Inbox', icon: <Inbox size={14} />, onSelect: () => moveMessages(items, 'inbox') }
           ]),
       ...(archived
         ? []
@@ -1990,7 +2175,7 @@ export default function App() {
           ]
         : []),
       {
-        label: 'Snooze…',
+        label: snoozedItems ? 'Change time…' : 'Snooze…',
         icon: <AlarmClock size={14} />,
         shortcut: settings.gmailShortcuts ? 'B' : undefined,
         onSelect: () => askSnooze(items)
@@ -2013,11 +2198,52 @@ export default function App() {
   }
   const menuMessage = menu ? visible.find((m) => m.key === menu.key) : undefined
 
+  /** A sidebar folder's right-click menu. */
+  const boxItems = (accountId: string, path: string): MenuItem[] => {
+    const use = mailboxes[accountId]?.find((b) => b.path === path)?.specialUse
+    return [
+      { label: 'Mark All as Read', icon: <MailCheck size={14} />, onSelect: () => void markAllRead([{ accountId, path }]) },
+      { label: 'Refresh', icon: <RefreshCw size={14} />, onSelect: () => void refreshFolder(accountId, path) },
+      ...(use === 'trash' || use === 'junk'
+        ? ([
+            'separator',
+            {
+              label: use === 'trash' ? 'Empty Bin…' : 'Empty Junk…',
+              icon: <Trash2 size={14} />,
+              danger: true,
+              onSelect: () => setDialog({ kind: 'empty', accountId, path })
+            }
+          ] as MenuItem[])
+        : [])
+    ]
+  }
+
+  // ---------- Snoozed ----------
+
+  const inSnoozedFolder =
+    selection.kind === 'mailbox' && mailboxes[selection.accountId]?.find((b) => b.path === selection.path)?.specialUse === 'snoozed'
+  useEffect(() => {
+    if (inSnoozedFolder) api.listSnoozed().then(setSnoozed, () => {})
+  }, [inSnoozedFolder, messages])
+  /** Row key -> when it comes back; a conversation's row shows the first of them. */
+  const wakeAt = useMemo(() => {
+    const times = wakeTimes(snoozed)
+    const map = new Map<string, string>()
+    for (const row of rows) {
+      const all = (threads.get(row.key)?.members ?? [row])
+        .flatMap((m) => (folderUse(m) === 'snoozed' ? (times.get(`${m.accountId}|${m.messageId}`) ?? []) : []))
+        .sort()
+      if (all[0]) map.set(row.key, all[0])
+    }
+    return map
+  }, [snoozed, rows, threads, mailboxes])
+
   // ---------- Compose ----------
 
   const sessionEntries = useSessionList()
-  const inlineReplyId =
-    sessionEntries.find((e) => e.host === 'inline' && !e.hidden && e.replyKey === selected?.key)?.id ?? null
+  const inConversation = (key: string | undefined) =>
+    !!selected && (key === selected.key || threadAbove.some((m) => m.key === key))
+  const inlineReplyId = sessionEntries.find((e) => e.host === 'inline' && !e.hidden && inConversation(e.replyKey))?.id ?? null
   const draftKeys = useMemo(
     () => new Set(sessionEntries.flatMap((e) => (e.replyKey && !e.hidden ? [e.replyKey] : []))),
     [sessionEntries]
@@ -2054,7 +2280,7 @@ export default function App() {
   // reply moves to the dock and an untouched one is dropped.
   useEffect(() => {
     for (const e of sessionEntries) {
-      if (e.host === 'inline' && !e.hidden && e.replyKey !== selected?.key) leaveInline(e.id)
+      if (e.host === 'inline' && !e.hidden && !inConversation(e.replyKey)) leaveInline(e.id)
     }
   }, [sessionEntries, selected?.key])
 
@@ -2278,6 +2504,19 @@ export default function App() {
       ? Object.fromEntries(enabled.map((a) => [a.id, a.description]))
       : undefined
 
+  /** Where the results on screen were looked for, once they match what is in the box. */
+  const searchNote =
+    !aiMode && searchResults && searched && searched.query === query.trim() && !!searched.wide === searchAll
+      ? {
+          query: searched.query,
+          where: searched.wide ?? (selection.kind === 'all-inboxes' ? (enabled.length > 1 ? 'all inboxes' : 'Inbox') : title),
+          onSearchAll: searchAll ? undefined : () => setWideFor(selection)
+        }
+      : // A label view narrows what it has loaded, so it offers the wider search too.
+        !aiMode && !searchAll && selection.kind === 'label' && query.trim().length >= 2
+        ? { query: query.trim(), where: title, onSearchAll: () => setWideFor(selection) }
+        : undefined
+
   const box = src(selection)
   // The action bar fits the folder its messages are in: Move to Inbox in Archive, Not Junk in Junk.
   const barTargets = targets()
@@ -2350,6 +2589,9 @@ export default function App() {
         onOpenWaiting={() => setDialog({ kind: 'waiting' })}
         magazine={settings.newsletters}
         onMailboxMenu={(accountId, path, x, y) => setBoxMenu({ accountId, path, x, y })}
+        onAllInboxesMenu={(x, y) => setAllMenu({ x, y })}
+        canDrop={canDrop}
+        onDropMessages={dropMessages}
         labelSets={labelSets}
       />
       <Resizer width={sidebarW} onResize={setSidebarW} onReset={resetSidebarW} label="Resize sidebar" />
@@ -2459,6 +2701,10 @@ export default function App() {
               labelSets={labelSets}
               hideLabel={hideLabel}
               onOpenLabel={openLabel}
+              onDragStart={startDrag}
+              onDragEnd={() => (dragged.current = [])}
+              wakeAt={wakeAt}
+              search={searchNote}
               onLoadMore={() => {
                 const next = limit + PAGE
                 setLimit(next)
@@ -2500,7 +2746,10 @@ export default function App() {
               remoteAllowed={settings.remoteContentAllowed}
               onAlwaysAllowRemote={alwaysAllowRemote}
               messageAppearance={settings.messageAppearance}
-              onSaveAttachment={saveAttachment}
+              onSaveAttachment={(i) => void saveAttachment(i)}
+              onThreadSaveAttachment={(m, i) => void saveAttachment(i, m)}
+              onThreadReply={respond}
+              isThreadDraft={isDraftsBox}
               inlineReplyId={inlineReplyId}
               isDraft={!!selected && isDraftsBox(selected)}
               onReply={(mode) => respond(mode)}
@@ -2576,23 +2825,27 @@ export default function App() {
         <ContextMenu x={menu.x} y={menu.y} items={menuItems(menuMessage)} onClose={() => setMenu(null)} />
       )}
       {boxMenu && (
+        <ContextMenu x={boxMenu.x} y={boxMenu.y} items={boxItems(boxMenu.accountId, boxMenu.path)} onClose={() => setBoxMenu(null)} />
+      )}
+      {allMenu && (
         <ContextMenu
-          x={boxMenu.x}
-          y={boxMenu.y}
+          x={allMenu.x}
+          y={allMenu.y}
           items={[
             {
               label: 'Mark All as Read',
               icon: <MailCheck size={14} />,
-              onSelect: () => void markAllRead(boxMenu.accountId, boxMenu.path)
+              onSelect: () => void markAllRead(enabled.map((a) => ({ accountId: a.id, path: inboxPath(mailboxes[a.id]) })))
             }
           ]}
-          onClose={() => setBoxMenu(null)}
+          onClose={() => setAllMenu(null)}
         />
       )}
       <AnimatePresence>
         {dialog?.kind === 'move' && (
           <FolderPicker
             key="move"
+            accountId={dialog.items[0]!.accountId}
             mailboxes={mailboxes[dialog.items[0]!.accountId] ?? []}
             current={dialog.items[0]!.mailbox}
             onPick={(path) => void moveMessages(dialog.items, { path })}
@@ -2619,7 +2872,7 @@ export default function App() {
         {dialog?.kind === 'snooze' && (
           <WhenPicker
             key="snooze"
-            title={`Snooze ${dialog.items.length === 1 ? 'until' : `${dialog.items.length} messages until`}`}
+            title={`${allSnoozed(dialog.items) ? 'Bring back' : 'Snooze'} ${dialog.items.length === 1 ? 'until' : `${dialog.items.length} messages until`}`}
             onPick={(at) => void snoozeMessages(dialog.items, at)}
             onClose={() => setDialog(null)}
           />
@@ -2630,6 +2883,15 @@ export default function App() {
             count={dialog.items.length}
             forever={dialog.forever}
             onConfirm={() => void moveMessages(dialog.items, 'trash')}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog?.kind === 'empty' && (
+          <ConfirmDeleteDialog
+            key="empty"
+            count={0}
+            empty={{ folder: folderName(dialog.accountId, dialog.path), account: accountById[dialog.accountId]?.description ?? '' }}
+            onConfirm={() => void emptyFolder(dialog.accountId, dialog.path)}
             onClose={() => setDialog(null)}
           />
         )}

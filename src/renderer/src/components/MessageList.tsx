@@ -5,6 +5,7 @@ import type { AccountLabels, LabelInfo, ListDensity, MessageSummary } from '@sha
 import { LabelChips, labelsFor } from './LabelChips'
 import { formatListDate, initials } from '../format'
 import { useReduceMotion } from '../motion'
+import { wakeLabel } from '@shared/snooze'
 
 const ROW_MS = 0.18
 
@@ -101,6 +102,13 @@ interface Props {
   hideLabel?: string
   /** A chip was clicked: show the messages with that label. */
   onOpenLabel?: (accountId: string, label: LabelInfo) => void
+  /** Rows can be dragged; fills in what is carried. */
+  onDragStart?: (key: string, data: DataTransfer) => void
+  onDragEnd?: () => void
+  /** Snoozed folder: message key -> when it comes back, shown in place of the date. */
+  wakeAt?: Map<string, string>
+  /** Server search results are shown: where they were looked for, and the way to look further. */
+  search?: { query: string; where: string; onSearchAll?: () => void }
 }
 
 export function MessageList(p: Props) {
@@ -161,6 +169,8 @@ export function MessageList(p: Props) {
             {p.subtitle ? `${p.subtitle} · ` : ''}
             {showSkeleton
               ? 'Loading…'
+              : p.search
+                ? `${p.messages.length || 'No'} ${p.messages.length === 1 ? 'result' : 'results'} for “${p.search.query}” in ${p.search.where}`
               : p.unreadOnly
                 ? `${unread} unread`
                 : `${p.messages.length} ${p.messages.length === 1 ? 'message' : 'messages'}${unread ? `, ${unread} unread` : ''}`}
@@ -190,6 +200,13 @@ export function MessageList(p: Props) {
           </button>
         )}
       </header>
+      {p.search?.onSearchAll && p.messages.length > 0 && !showSkeleton && (
+        <div className="list-search-scope">
+          <button className="btn btn-small" onClick={p.search.onSearchAll}>
+            Search all mail
+          </button>
+        </div>
+      )}
       {p.tabs}
       {p.error}
       <div
@@ -204,7 +221,24 @@ export function MessageList(p: Props) {
       >
         {showSkeleton && <ListSkeleton previewLines={p.previewLines} />}
         {!p.loading && p.messages.length === 0 && !p.error && (
-          <div className="list-empty">{p.unreadOnly ? 'No unread messages' : 'No messages'}</div>
+          <div className="list-empty">
+            {p.search ? (
+              <>
+                <span>
+                  No {p.unreadOnly ? 'unread ' : ''}results for “{p.search.query}” in {p.search.where}
+                </span>
+                {p.search.onSearchAll && (
+                  <button className="btn" onClick={p.search.onSearchAll}>
+                    Search all mail
+                  </button>
+                )}
+              </>
+            ) : p.unreadOnly ? (
+              'No unread messages'
+            ) : (
+              'No messages'
+            )}
+          </div>
         )}
         {!showSkeleton && (
           <AnimatePresence initial={false} custom={instant} onExitComplete={onExitComplete}>
@@ -212,7 +246,8 @@ export function MessageList(p: Props) {
               const selected = m.key === p.selectedKey || !!p.checkedKeys?.has(m.key)
               const count = p.threadCounts?.get(m.key)
               const isDraft = !!p.draftKeys?.has(m.key)
-              const dateLabel = formatListDate(m.date)
+              const wake = p.wakeAt?.get(m.key)
+              const dateLabel = wake ? wakeLabel(wake) : formatListDate(m.date)
               const sender = m.from.name || m.from.email
               const mark = marks?.[m.accountId]
               const accountName = p.accountLabels?.[m.accountId]
@@ -246,6 +281,10 @@ export function MessageList(p: Props) {
                   aria-selected={selected}
                   aria-label={accessibleName}
                   className={`row ${selected ? 'is-selected' : ''} ${m.seen ? '' : 'is-unread'} ${avatars ? 'has-avatar' : ''}`}
+                  draggable={!!p.onDragStart}
+                  // The capture forms: motion keeps onDragStart for its own gestures.
+                  onDragStartCapture={(e) => p.onDragStart?.(m.key, e.dataTransfer)}
+                  onDragEndCapture={() => p.onDragEnd?.()}
                   onClick={(e) => p.onSelect(m.key, { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })}
                   onDoubleClick={() => p.onOpen?.(m.key)}
                   onContextMenu={(e) => {

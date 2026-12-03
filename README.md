@@ -202,10 +202,12 @@ For a dev build, copy `.env.example` to `.env.local`, fill in the client ID and 
 - SMTP sending with the From account picker; copy saved to Sent where the server doesn't do it
 - Recipient autocomplete in To and Cc from the From account's address book (Google Contacts with Google sign-in, iCloud and Fastmail over CardDAV with the app password) plus people in its Sent mail and Inbox; cached in `%APPDATA%\winmail\contacts.json`, status in Settings > Accounts
 - Mail is saved on this PC (`%APPDATA%\winmail\mail-cache.db`, not encrypted, size and Clear in Settings > General > Storage): folders you have opened and messages you have read show at once at startup and work offline, and a refresh downloads only what is new, removed or flagged instead of the whole list
-- Undo for archive, delete, junk and moves; Move to any folder; Snooze (the message comes back to the Inbox, unread)
+- Undo for archive, delete, junk and moves; Move to any folder, with recent ones on top, or drag messages onto a folder in the sidebar
+- Snooze (the message comes back to the Inbox, unread); the Snoozed folder shows when, with Unsnooze and Change time
+- Empty Bin and Empty Junk from the folder's right-click menu, and Mark All as Read across every Inbox
 - Select several messages (Ctrl-click, Shift-click, Ctrl+A) and act on them at once
-- Conversation view (Settings > General): replies grouped with a count, earlier messages shown above the newest; Gmail includes your Sent replies
-- Server search: the search box also searches the server, with Gmail search operators on Google accounts; older mail loads as you scroll
+- Conversation view (Settings > General): replies grouped with a count, earlier messages shown above the newest (unread ones open, Expand all, reply and save attachments from any of them); Gmail includes your Sent replies
+- Server search: the search box also searches the server, with Gmail search operators on Google accounts; Search all mail widens it (All Mail on Gmail; Inbox, Archive and Sent elsewhere); older mail loads as you scroll
 - Gmail inbox tabs (Primary, Social, Promotions, Updates, Forums) on Google accounts
 - One-click unsubscribe banner for mailing lists; Print and Show Original from the message's ··· menu; Mark All as Read on a folder's right-click menu
 - Windows notifications for new mail while WinMail is in the background; click one to open the message

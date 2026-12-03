@@ -25,6 +25,7 @@ import {
   type ScheduledInfo,
   type SendInput,
   type Settings,
+  type SnoozedInfo,
   type WaitingInfo,
   type WaitingOpenEvent,
   type WinMailApi
@@ -70,6 +71,7 @@ export function createMockApi(): WinMailApi {
     ? { source: 'none', clientId: null }
     : { source: 'bundled', clientId: '123456789012-mockclient.apps.googleusercontent.com' }
   let scheduled: (ScheduledInfo & { input: SendInput })[] = []
+  let snoozed: SnoozedInfo[] = []
   const scheduledListeners = new Set<() => void>()
   const scheduledChanged = () => scheduledListeners.forEach((cb) => cb())
   /** Messages inside the undo-send delay. A subject containing "fail" fails, for testing. */
@@ -833,8 +835,24 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
         box = { path: 'WinMail Snoozed', name: 'Snoozed', specialUse: 'snoozed', unseen: 0, depth: 0 }
         boxes[id]?.splice(1, 0, box)
       }
+      const ids = uids.map((u) => find(id, mailbox, u).messageId ?? '')
       await api.moveTo(id, mailbox, uids, box.path)
-      console.info('Snoozed until', until)
+      await api.setSnoozeTime(id, ids, until)
+    },
+    async listSnoozed() {
+      return snoozed
+    },
+    async setSnoozeTime(id, messageIds, until) {
+      snoozed = snoozed.filter((s) => s.accountId !== id || !messageIds.includes(s.messageId))
+      if (until !== null) snoozed = [...snoozed, ...messageIds.map((messageId) => ({ accountId: id, messageId, until }))]
+    },
+    async emptyFolder(id, mailbox) {
+      await sleep(300)
+      const use = boxes[id]?.find((b) => b.specialUse && b.path === mailbox)?.specialUse
+      if (use !== 'trash' && use !== 'junk') throw new Error('Only the Bin and Junk can be emptied.')
+      const before = messages.length
+      messages = messages.filter((m) => !(m.accountId === id && m.mailbox === mailbox))
+      return before - messages.length
     },
     async unsnooze(id, messageIds) {
       const box = boxes[id]?.find((b) => b.specialUse === 'snoozed')

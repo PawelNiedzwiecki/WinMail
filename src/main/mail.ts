@@ -38,6 +38,7 @@ import type {
   MoveTarget,
   OutgoingAttachment,
   SendInput,
+  SnoozedInfo,
   SpecialUse,
   TestResult,
   Unsubscribe
@@ -1974,10 +1975,45 @@ export class MailService {
     )
     if (ids.length < uids.length) throw new Error('Messages without a Message-ID cannot be snoozed.')
     await this.moveTo(accountId, path, uids, folder, uidValidity)
+    // One record per message: an older one left behind would wake it at the wrong time.
     this.store.setSnoozed([
-      ...this.store.listSnoozed(),
+      ...this.store.listSnoozed().filter((s) => s.accountId !== accountId || !ids.includes(s.messageId)),
       ...ids.map((messageId) => ({ accountId, messageId, mailbox: path, until }))
     ])
+  }
+
+  listSnoozed(): SnoozedInfo[] {
+    return this.store.listSnoozed().map(({ accountId, messageId, until }) => ({ accountId, messageId, until }))
+  }
+
+  /**
+   * New wake time for messages already in the Snoozed folder; null drops their records, for ones taken out of it.
+   * A message put there some other way gets a record, waking to the Inbox.
+   */
+  setSnoozeTime(accountId: string, messageIds: string[], until: string | null): void {
+    const all = this.store.listSnoozed()
+    const mine = (s: Snoozed) => s.accountId === accountId && messageIds.includes(s.messageId)
+    const mailboxOf = new Map(all.filter(mine).map((s) => [s.messageId, s.mailbox]))
+    const added = until === null ? [] : messageIds.map((messageId) => ({ accountId, messageId, mailbox: mailboxOf.get(messageId), until }))
+    this.store.setSnoozed([...all.filter((s) => !mine(s)), ...added])
+  }
+
+  /** Deletes everything in the Bin or Junk for good. Any other folder is refused. */
+  async emptyFolder(accountId: string, path: string): Promise<number> {
+    const use = (await this.folders(accountId)).find((b) => b.path === path)?.specialUse
+    if (use !== 'trash' && use !== 'junk') throw new Error('Only the Bin and Junk can be emptied.')
+    const n = await this.withMailbox(accountId, path, async (c) => {
+      if (!c.mailbox || !c.mailbox.exists) return 0
+      // By UID, so mail that arrives while this runs is left alone.
+      const uids = await c.search({ all: true }, { uid: true })
+      if (!Array.isArray(uids)) throw new Error('The server refused the search.')
+      if (!uids.length) return 0
+      if (!(await c.messageDelete(packUids(uids), { uid: true }))) throw new Error('The server refused to delete the messages.')
+      return uids.length
+    })
+    this.cache.wipeFolder(accountId, path)
+    this.statuses.delete(`${accountId}|${path}`)
+    return n
   }
 
   /** Restores selected messages from the Snoozed folder and removes their wake records. */

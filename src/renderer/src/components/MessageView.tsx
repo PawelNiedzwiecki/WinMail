@@ -13,10 +13,12 @@ import {
   X,
   Layers,
   Tag,
-  ChevronDown
+  ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown
 } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   Address,
   InviteAnswer,
@@ -73,6 +75,11 @@ interface Props {
   onEditDraft: () => void
   /** Other messages of the conversation, oldest first. */
   thread?: MessageSummary[]
+  /** Reply, Reply All or Forward inside an opened earlier message. */
+  onThreadReply?: (mode: ReplyMode, m: MessageSummary, detail: MessageDetail) => void
+  onThreadSaveAttachment?: (m: MessageSummary, index: number) => void
+  /** An earlier message in Drafts: opens for editing instead of replying. */
+  isThreadDraft?: (m: MessageSummary) => boolean
   /** More than one message selected. */
   multiCount?: number
   /** The "…" menu: print, show original, summarise, move, snooze. */
@@ -112,6 +119,9 @@ export function MessageView({
   onReply,
   onEditDraft,
   thread,
+  onThreadReply,
+  onThreadSaveAttachment,
+  isThreadDraft,
   multiCount = 0,
   moreItems,
   aiSummary: ai,
@@ -163,17 +173,16 @@ export function MessageView({
     <section className="viewer">
       <div className="viewer-scroll">
         {thread && thread.length > 0 && (
-          <div className="thread">
-            {thread.map((t) => (
-              <ThreadItem
-                key={t.key}
-                m={t}
-                allowRemote={allowRemote || !!remoteAllowedBy(t.from.email, remoteAllowed)}
-                dark={dark}
-                appDark={appDark}
-              />
-            ))}
-          </div>
+          <Thread
+            key={summary.key}
+            messages={thread}
+            allowRemote={(t) => allowRemote || !!remoteAllowedBy(t.from.email, remoteAllowed)}
+            dark={dark}
+            appDark={appDark}
+            onReply={onThreadReply}
+            onSaveAttachment={onThreadSaveAttachment}
+            isDraft={isThreadDraft}
+          />
         )}
         <header className="msg-header">
           <div className="avatar">{initials(m.from.name || m.from.email)}</div>
@@ -353,22 +362,7 @@ export function MessageView({
         )}
 
         {/* Attachments sit above the body, so they're found without scrolling past a long message. */}
-        {detail && detail.attachments.length > 0 && (
-          <div className="attachments">
-            {detail.attachments.map((a) => (
-              <button
-                key={a.index}
-                className="attachment"
-                title={`Save ${a.filename}`}
-                onClick={() => onSaveAttachment(a.index)}
-              >
-                <Paperclip size={14} />
-                <span>{a.filename}</span>
-                <span className="attachment-size">{formatSize(a.size)}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        {detail && detail.attachments.length > 0 && <Attachments list={detail.attachments} onSave={onSaveAttachment} />}
 
         {error && <div className="list-error">{error}</div>}
         {!detail && !error && <MessageSkeleton />}
@@ -390,15 +384,15 @@ export function MessageView({
           ))}
 
         {/* Stays mounted while the message loads, so a reply being written is never lost. */}
-        {isDraft ? (
+        {inlineReplyId ? (
+          <InlineReply id={inlineReplyId} />
+        ) : isDraft ? (
           <div className="draft-bar">
             <span>This message is a draft.</span>
             <button className="btn btn-primary" onClick={onEditDraft}>
               <SquarePen size={14} /> Continue Editing
             </button>
           </div>
-        ) : inlineReplyId ? (
-          <InlineReply id={inlineReplyId} />
         ) : detail ? (
           <div className="reply-buttons">
             <button className="reply-btn" onClick={() => onReply('reply')}>
@@ -434,9 +428,66 @@ function MessageSkeleton({ compact }: { compact?: boolean }) {
   )
 }
 
-/** An earlier message of the conversation: a one-line summary that opens to its body. */
-function ThreadItem({ m, allowRemote, dark, appDark }: { m: MessageSummary; allowRemote: boolean; dark: boolean; appDark: boolean }) {
-  const [open, setOpen] = useState(false)
+type ThreadProps = {
+  dark: boolean
+  appDark: boolean
+  onReply?: Props['onThreadReply']
+  onSaveAttachment?: Props['onThreadSaveAttachment']
+  isDraft?: Props['isThreadDraft']
+}
+
+/** The conversation's earlier messages. Unread ones start open; Expand all opens the rest. */
+function Thread({
+  messages,
+  allowRemote,
+  ...rest
+}: ThreadProps & { messages: MessageSummary[]; allowRemote: (m: MessageSummary) => boolean }) {
+  // Whether each was unread when first listed: opening the conversation marks it read a moment later.
+  const unread = useRef(new Map<string, boolean>())
+  for (const m of messages) if (!unread.current.has(m.key)) unread.current.set(m.key, !m.seen)
+  /** What the reader opened or closed since. */
+  const [chosen, setChosen] = useState<Record<string, boolean>>({})
+  const isOpen = (key: string) => chosen[key] ?? unread.current.get(key)!
+  const allOpen = messages.every((m) => isOpen(m.key))
+
+  return (
+    <div className="thread-wrap">
+      {messages.length > 1 && (
+        <div className="thread-tools">
+          <button className="btn btn-small" onClick={() => setChosen(Object.fromEntries(messages.map((m) => [m.key, !allOpen])))}>
+            {allOpen ? <ChevronsDownUp size={13} /> : <ChevronsUpDown size={13} />}
+            {allOpen ? 'Collapse all' : 'Expand all'}
+          </button>
+        </div>
+      )}
+      <div className="thread">
+        {messages.map((m) => (
+          <ThreadItem
+            key={m.key}
+            m={m}
+            open={isOpen(m.key)}
+            onToggle={() => setChosen((c) => ({ ...c, [m.key]: !isOpen(m.key) }))}
+            allowRemote={allowRemote(m)}
+            {...rest}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** An earlier message of the conversation: a one-line summary that opens to its body and actions. */
+function ThreadItem({
+  m,
+  open,
+  onToggle,
+  allowRemote,
+  dark,
+  appDark,
+  onReply,
+  onSaveAttachment,
+  isDraft
+}: ThreadProps & { m: MessageSummary; open: boolean; onToggle: () => void; allowRemote: boolean }) {
   const [detail, setDetail] = useState<MessageDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const shield = useMemo(() => (detail ? shieldMessage(detail) : null), [detail])
@@ -455,7 +506,7 @@ function ThreadItem({ m, allowRemote, dark, appDark }: { m: MessageSummary; allo
 
   return (
     <div className={`thread-item ${open ? 'is-open' : ''}`}>
-      <button className="thread-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <button className="thread-head" onClick={onToggle} aria-expanded={open}>
         <span className="avatar avatar-small">{initials(m.from.name || m.from.email)}</span>
         <span className="thread-from">{m.from.name || m.from.email}</span>
         {!open && <span className="thread-preview">{m.preview}</span>}
@@ -465,19 +516,62 @@ function ThreadItem({ m, allowRemote, dark, appDark }: { m: MessageSummary; allo
         <div className="thread-body">
           {error && <div className="list-error">{error}</div>}
           {!detail && !error && <MessageSkeleton compact />}
+          {detail && detail.attachments.length > 0 && onSaveAttachment && (
+            <Attachments list={detail.attachments} onSave={(i) => onSaveAttachment(m, i)} />
+          )}
           {detail &&
             shield &&
             (shield.html !== null ? (
-              <div className={`msg-body-html ${dark ? 'is-dark' : ''}`}>
+              <div className={`msg-body-html ${dark ? 'is-dark' : ''}`} data-quote-key={m.key}>
                 <HtmlBody html={shield.html} allowRemote={allowRemote} dark={dark} />
               </div>
             ) : (
-              <article className={`msg-body ${dark === appDark ? '' : `msg-body-card ${dark ? 'is-dark' : 'is-light'}`}`}>
+              <article
+                className={`msg-body ${dark === appDark ? '' : `msg-body-card ${dark ? 'is-dark' : 'is-light'}`}`}
+                data-quote-key={m.key}
+              >
                 <LinkifiedText parts={shield.parts ?? []} />
               </article>
             ))}
+          {detail && onReply && (
+            <div className="reply-buttons thread-actions">
+              {isDraft?.(m) ? (
+                <button className="reply-btn" onClick={() => onReply('reply', m, detail)}>
+                  <SquarePen size={15} /> Continue Editing
+                </button>
+              ) : (
+                <>
+                  <button className="reply-btn" onClick={() => onReply('reply', m, detail)}>
+                    <Reply size={15} /> Reply
+                  </button>
+                  {canReplyAll(m, detail) && (
+                    <button className="reply-btn" onClick={() => onReply('all', m, detail)}>
+                      <ReplyAll size={15} /> Reply All
+                    </button>
+                  )}
+                  <button className="reply-btn" onClick={() => onReply('forward', m, detail)}>
+                    <Forward size={15} /> Forward
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </Collapse>
+    </div>
+  )
+}
+
+function Attachments({ list, onSave }: { list: MessageDetail['attachments']; onSave: (index: number) => void }) {
+  return (
+    <div className="attachments">
+      {list.map((a) => (
+        <button key={a.index} className="attachment" title={`Save ${a.filename}`} onClick={() => onSave(a.index)}>
+          <Paperclip size={14} />
+          <span>{a.filename}</span>
+          <span className="attachment-size">{formatSize(a.size)}</span>
+        </button>
+      ))}
     </div>
   )
 }

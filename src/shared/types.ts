@@ -682,6 +682,14 @@ export interface MailProgressEvent {
   incoming: number
 }
 
+/** A snoozed message and when it comes back. */
+export interface SnoozedInfo {
+  accountId: string
+  messageId: string
+  /** ISO time. */
+  until: string
+}
+
 export interface WinMailApi {
   platform: string
   mica: boolean
@@ -750,6 +758,12 @@ export interface WinMailApi {
   /** Moves to the Snoozed folder; back to the inbox, unread, at `until` (ISO). */
   snooze(accountId: string, mailbox: string, uids: number[], until: string, uidValidity?: string): Promise<void>
   unsnooze(accountId: string, messageIds: string[]): Promise<MoveResult[]>
+  /** When each snoozed message comes back. */
+  listSnoozed(): Promise<SnoozedInfo[]>
+  /** Changes when messages in the Snoozed folder come back; with null, forgets that they were snoozed. */
+  setSnoozeTime(accountId: string, messageIds: string[], until: string | null): Promise<void>
+  /** Deletes every message in the Bin or Junk for good; refused for other folders. Returns how many went. */
+  emptyFolder(accountId: string, mailbox: string): Promise<number>
   saveAttachment(accountId: string, mailbox: string, uid: number, index: number, uidValidity?: string): Promise<string | null>
   /** Answers a calendar invitation: emails the organiser an iCalendar reply. Returns the invite with your answer. */
   answerInvite(accountId: string, mailbox: string, uid: number, answer: InviteAnswer, uidValidity?: string): Promise<CalendarInvite>

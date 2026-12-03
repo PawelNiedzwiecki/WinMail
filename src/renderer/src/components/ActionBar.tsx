@@ -11,6 +11,7 @@ import {
   MailOpen,
   FolderInput,
   AlarmClock,
+  AlarmClockOff,
   Ellipsis,
   Tag,
   Inbox,
@@ -94,18 +95,21 @@ export function ActionBar(p: Props) {
   const g = !!p.gmailShortcuts
   const hint = (base: string, gmail?: string) => (gmail && g ? `${base}, ${gmail}` : base)
   const inJunk = p.folder === 'junk'
+  const inSnoozed = p.folder === 'snoozed'
+  const inboxName = inSnoozed ? 'Unsnooze' : 'Move to Inbox'
+  const snoozeName = inSnoozed ? 'Change time…' : 'Snooze'
   const actions: Action[] = [
     ...(inJunk
       ? [{ id: 'notJunk', group: 0, hideOrder: 3.5, title: 'Not Junk', label: 'Not Junk', icon: <ShieldCheck size={ICON} />, disabled: d, run: p.onInbox }]
       : []),
     ...(offersMoveToInbox(p.folder)
-      ? [{ id: 'inbox', group: 0, hideOrder: 3.5, title: 'Move to Inbox', label: 'Move to Inbox', icon: <Inbox size={ICON} />, disabled: d, run: p.onInbox }]
+      ? [{ id: 'inbox', group: 0, hideOrder: 3.5, title: inboxName, label: inboxName, icon: inSnoozed ? <AlarmClockOff size={ICON} /> : <Inbox size={ICON} />, disabled: d, run: p.onInbox }]
       : []),
     ...(p.canArchive === false
       ? []
       : [{ id: 'archive', group: 0, hideOrder: 3, title: `Archive (${hint('Backspace', 'E')})`, label: 'Archive', icon: <Archive size={ICON} />, disabled: d, run: p.onArchive }]),
     { id: 'trash', group: 0, hideOrder: 2, title: `Delete (${hint('Del', '#')})`, label: 'Delete', icon: <Trash2 size={ICON} />, disabled: d, danger: true, run: p.onTrash },
-    { id: 'snooze', group: 0, hideOrder: 8, title: g ? 'Snooze (B)' : 'Snooze', label: 'Snooze', icon: <AlarmClock size={ICON} />, disabled: d, run: p.onSnooze },
+    { id: 'snooze', group: 0, hideOrder: 8, title: g ? `${snoozeName} (B)` : snoozeName, label: snoozeName, icon: <AlarmClock size={ICON} />, disabled: d, run: p.onSnooze },
     { id: 'reply', group: 1, hideOrder: 1, title: `Reply (${hint('Ctrl+R', 'R')})`, label: 'Reply', icon: <Reply size={ICON} />, disabled: d, run: p.onReply },
     { id: 'replyAll', group: 1, hideOrder: 5, title: `Reply All (${hint('Ctrl+Shift+R', 'A')})`, label: 'Reply All', icon: <ReplyAll size={ICON} />, disabled: d, run: p.onReplyAll },
     { id: 'forward', group: 1, hideOrder: 4, title: `Forward (${hint('Ctrl+Shift+F', 'F')})`, label: 'Forward', icon: <Forward size={ICON} />, disabled: d, run: p.onForward },
