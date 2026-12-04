@@ -112,9 +112,11 @@ export function parkRemoteImages(root: ParentNode): void {
   })
 }
 
+/** Only an http(s) address goes back on, even if something skipped the sanitizer's check. */
 export function restoreRemoteImages(root: ParentNode): void {
   root.querySelectorAll('img[data-winmail-src]').forEach((img) => {
-    img.setAttribute('src', img.getAttribute('data-winmail-src')!)
+    const src = img.getAttribute('data-winmail-src')!.trim()
+    if (/^https?:/i.test(src)) img.setAttribute('src', src)
     img.removeAttribute('data-winmail-src')
   })
 }
