@@ -200,6 +200,7 @@ A docked card gets "Open in new window" (header, between Minimize and Full scree
 - **Renderer**: `compose/popout.ts` (payload and message types), `PopoutApp.tsx`, actions `openInWindow`, `returnToMain`, `startPopout`, `startPopoutEvents`; `main.tsx` picks `PopoutApp` for `#popout`.
 - **Recovery copy**: one localStorage key per pop-out (`winmail.compose.recovery.popout.<id>`), so windows don't overwrite each other. The main window restores keys of pop-outs that are no longer open. `forget` now writes the copy at once, because a pop-out closes before a timer would fire.
 - **Checked in the real Electron app** (throwaway profile, account that can't connect): pop out, pop back in, discard from the pop-out (window closes, Undo toast in the main window, Undo works), closing the window with an unsent draft and the recovery on the next load.
+- **Later (#70, #71)**: opening a popped-out draft from Drafts brings its window forward (`popout:draft`, `popout:focusDraft`), and Undo send reopens a pop-out's card in a window.
 - **Not checked**: sending from a pop-out with a working account (Undo toast in main, "Message sent"), Schedule send, drag and drop and paste into a pop-out, Mica and dark title bar buttons, several pop-outs at once.
 
 ## Verification done so far (mock mode in an offscreen Electron window; real accounts not used)
@@ -305,6 +306,6 @@ Tick each check and note the account or provider used.
 
 ## Follow-ups (out of scope for now)
 
-- Pop-outs: opening a draft from the Drafts list while its card is popped out opens a second copy; Undo send brings the card back to the main window's dock, not the pop-out; inline replies pop out to the dock first.
+- Pop-outs: inline replies pop out to the dock first.
 - Font family, size and colour; alignment; image resize handles; @-mentions.
 - Rich (HTML) or multiple signatures per account; send-as aliases.

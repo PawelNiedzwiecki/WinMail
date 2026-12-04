@@ -1,5 +1,8 @@
-import { BrowserWindow, ipcMain, nativeImage, Notification, type NativeImage } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeImage, Notification, type NativeImage } from 'electron'
 import { createHash } from 'crypto'
+import { mkdir, writeFile } from 'fs/promises'
+import { join } from 'path'
+import { pathToFileURL } from 'url'
 import type {
   Account,
   Address,
@@ -18,6 +21,7 @@ import type { Contacts } from './contacts'
 import type { MailService } from './mail'
 import type { Outbox } from './outbox'
 import type { Store } from './store'
+import { mailToastXml } from './toastXml'
 
 /** More new messages than this are announced as one summary notification. */
 const MAX_SINGLE = 3
@@ -249,19 +253,37 @@ export class Notifier {
       sender: `New message · ${account.description}`,
       none: account.description
     }[s.notifyPreview]
+    const icon = hidden ? undefined : await this.avatar(m.from)
+    const picture = icon && process.platform === 'win32' ? await this.pictureFile(icon) : undefined
+    const id = tag(m.key)
+    const title = hidden ? 'New message' : sender
+    const group = this.group(account)
+    const replyPlaceholder = `Reply to ${firstName(m.from)}…`
+    const buttons = ['Archive', 'Mark as read']
     const n = new Notification({
-      id: tag(m.key),
-      title: hidden ? 'New message' : sender,
+      id,
+      title,
       body,
-      icon: hidden ? undefined : await this.avatar(m.from),
+      icon,
       silent: !s.notifySound,
-      ...this.group(account),
+      ...group,
       hasReply: !hidden,
-      replyPlaceholder: `Reply to ${firstName(m.from)}…`,
-      actions: [
-        { type: 'button', text: 'Archive' },
-        { type: 'button', text: 'Mark as read' }
-      ]
+      replyPlaceholder,
+      actions: buttons.map((text) => ({ type: 'button' as const, text })),
+      // On Windows this replaces the options above, which Electron draws with a tiny picture.
+      ...(picture && {
+        toastXml: mailToastXml({
+          id,
+          title,
+          lines: s.notifyPreview === 'full' ? [subject, preview] : [body],
+          attribution: s.notifyPreview === 'full' ? account.description : undefined,
+          avatar: picture,
+          reply: replyPlaceholder,
+          buttons,
+          silent: !s.notifySound,
+          group
+        })
+      })
     })
     const target = { accountId: m.accountId, path: m.mailbox, uid: m.uid }
     n.on('click', () => (test ? this.d.window()?.focus() : this.d.open(target)))
@@ -309,6 +331,21 @@ export class Notifier {
       this.avatars.set(id, done)
       win.webContents.send('notify:avatar', { id, name: from.name, email: from.email })
     })
+  }
+
+  /** Toast XML takes a picture only from a file; one per drawing, in the temp folder. */
+  private async pictureFile(image: NativeImage): Promise<string | undefined> {
+    try {
+      const png = image.toPNG()
+      const dir = join(app.getPath('temp'), 'winmail-avatars')
+      await mkdir(dir, { recursive: true })
+      const file = join(dir, `${createHash('sha256').update(png).digest('hex').slice(0, 32)}.png`)
+      await writeFile(file, png)
+      return pathToFileURL(file).href
+    } catch (err) {
+      console.error('[notify] could not save the picture:', errorText(err))
+      return undefined
+    }
   }
 
   private async archive(list: MessageSummary[]): Promise<void> {

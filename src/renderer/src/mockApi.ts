@@ -1226,6 +1226,10 @@ ${items.map((t) => `<h3 style="font:600 16px system-ui,sans-serif;margin:18px 0 
     async listPopouts() {
       return []
     },
+    popoutDraft() {},
+    async focusPopoutDraft() {
+      return false
+    },
     popoutSend() {},
     onPopoutMessage() {
       return () => {}

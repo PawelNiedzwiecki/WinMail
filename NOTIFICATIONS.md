@@ -51,11 +51,12 @@ Plus a **Send test notification** button.
 - [x] Verify in the real app (throwaway profile, `--user-data-dir`): test notification shows sender, subject,
       preview, reply box, Archive, Mark as read; settings page renders and saves; taskbar overlay badge shows
 - [ ] Verify with a real account: Archive, Mark as read, Reply from a toast; summary toast; account header
-- [ ] Avatar is tiny (~16 px). Windows 11 draws the `icon` of Electron's built-in template that small.
-      A `toastXml` version with `appLogoOverride hint-crop="circle"` might give a 48 px round avatar plus
-      an attribution line and the Windows mail sound. A first try got Electron's `show` event, but no toast
-      appeared on screen (01:48, possibly Windows' night-time Do Not Disturb). Needs another try, with someone
-      clicking the buttons to see whether `action` / `reply` / `handleActivation` fire.
+- [ ] Round 48 px sender picture (#72): a new-mail toast with a picture is now written as `toastXml`
+      (`main/toastXml.ts`: `appLogoOverride hint-crop="circle"`, attribution line, Windows mail sound). Button and
+      reply `arguments` follow Electron 45's format with `tag` = the notification `id`. Windows accepts the XML
+      (`show` fires, it lands in notification history). Still to check on screen: how it looks, and that Archive,
+      Mark as read, Reply and a click on the body arrive. Use Settings > Notifications > Send test notification for
+      the look; the buttons need real new mail.
 
 ## Verification notes
 
