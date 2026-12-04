@@ -1,9 +1,12 @@
 import { Folder } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { MailboxInfo } from '@shared/types'
+import { FOLDER_ICONS } from '../folderIcons'
+import { SHOWN, recentFolders } from '../recentFolders'
 import { Dialog } from './Dialog'
 
 interface Props {
+  accountId: string
   mailboxes: MailboxInfo[]
   /** The folder the messages are in now; not offered. */
   current: string
@@ -11,20 +14,21 @@ interface Props {
   onClose: () => void
 }
 
-/** "Move to…": every folder of the account, filtered as you type. */
+/** "Move to…": every folder of the account, filtered as you type, with recent destinations on top. */
 export function FolderPicker(p: Props) {
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
-  const list = useMemo(() => {
+  const [recentPaths] = useState(() => recentFolders(p.accountId))
+  const { list, recent } = useMemo(() => {
     const needle = q.trim().toLowerCase()
-    return p.mailboxes.filter(
-      (b) =>
-        b.path !== p.current &&
-        b.specialUse !== 'drafts' &&
-        b.specialUse !== 'snoozed' &&
-        (!needle || b.name.toLowerCase().includes(needle) || b.path.toLowerCase().includes(needle))
-    )
-  }, [p.mailboxes, p.current, q])
+    const offered = p.mailboxes.filter((b) => b.path !== p.current && b.specialUse !== 'drafts' && b.specialUse !== 'snoozed')
+    // While filtering, one flat list of matches.
+    const recent = needle ? [] : recentPaths.flatMap((path) => offered.find((b) => b.path === path) ?? []).slice(0, SHOWN)
+    const matches = needle
+      ? offered.filter((b) => b.name.toLowerCase().includes(needle) || b.path.toLowerCase().includes(needle))
+      : offered
+    return { list: [...recent, ...matches], recent: recent.length }
+  }, [p.mailboxes, p.current, q, recentPaths])
 
   const pick = (b: MailboxInfo | undefined) => {
     if (!b) return
@@ -57,20 +61,33 @@ export function FolderPicker(p: Props) {
         }}
       />
       <div className="picker-list" role="listbox">
-        {list.map((b, i) => (
-          <button
-            key={b.path}
-            role="option"
-            aria-selected={i === active}
-            className={`picker-item ${i === active ? 'is-active' : ''}`}
-            style={{ paddingLeft: 10 + (q ? 0 : b.depth * 14) }}
-            onMouseEnter={() => setActive(i)}
-            onClick={() => pick(b)}
-          >
-            <Folder size={14} />
-            <span>{q ? b.path : b.name}</span>
-          </button>
-        ))}
+        {list.map((b, i) => {
+          const isRecent = i < recent
+          const Icon = b.specialUse ? FOLDER_ICONS[b.specialUse] : Folder
+          // A recent folder has no parent above it to say where it is, so it shows its path.
+          const full = !!q || isRecent
+          return (
+            <Fragment key={`${isRecent ? 'recent:' : ''}${b.path}`}>
+              {recent > 0 && (i === 0 || i === recent) && (
+                <div className="picker-head" role="presentation">
+                  {i === 0 ? 'Recent' : 'All folders'}
+                </div>
+              )}
+              <button
+                role="option"
+                aria-selected={i === active}
+                ref={i === active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                className={`picker-item ${i === active ? 'is-active' : ''}`}
+                style={{ paddingLeft: 10 + (full ? 0 : b.depth * 14) }}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => pick(b)}
+              >
+                <Icon size={14} />
+                <span>{full && !b.specialUse ? b.path : b.name}</span>
+              </button>
+            </Fragment>
+          )
+        })}
         {list.length === 0 && <div className="picker-empty">No matching folders</div>}
       </div>
     </Dialog>

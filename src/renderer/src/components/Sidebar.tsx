@@ -1,14 +1,6 @@
 import {
-  AlarmClock,
   Inbox,
-  Flag,
-  File,
-  Send,
-  ShieldAlert,
-  Trash2,
-  Archive,
   Folder,
-  Mails,
   ChevronDown,
   Settings,
   Plus,
@@ -18,8 +10,10 @@ import {
   Newspaper,
   type LucideIcon
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type DragEvent, type ReactNode } from 'react'
+import { DRAG_TYPE } from '../drag'
 import type { Account, AccountLabels, LabelColour, MailboxInfo, SpecialUse } from '@shared/types'
+import { FOLDER_ICONS } from '../folderIcons'
 import { Collapse } from './Collapse'
 import { ProblemActions } from './ProblemNote'
 import { UI_KEYS, loadUi, parseCollapsed, saveUi } from '../uiState'
@@ -33,19 +27,6 @@ export type Selection =
   | { kind: 'magazine' }
   | { kind: 'mailbox'; accountId: string; path: string }
   | { kind: 'label'; accountId: string; id: string }
-
-const ICONS: Record<SpecialUse, LucideIcon> = {
-  inbox: Inbox,
-  drafts: File,
-  sent: Send,
-  junk: ShieldAlert,
-  trash: Trash2,
-  archive: Archive,
-  all: Mails,
-  flagged: Flag,
-  snoozed: AlarmClock,
-  newsletters: Newspaper
-}
 
 /** Mailboxes where an unread count is useful. */
 const COUNTED = new Set<SpecialUse | null>(['inbox', 'junk', null])
@@ -77,6 +58,11 @@ interface Props {
   magazine: boolean
   /** Right-click on a mailbox. */
   onMailboxMenu: (accountId: string, path: string, x: number, y: number) => void
+  /** Right-click on the Inbox that gathers every account's. */
+  onAllInboxesMenu: (x: number, y: number) => void
+  /** Whether the messages being dragged can be dropped on this folder. */
+  canDrop: (accountId: string, path: string) => boolean
+  onDropMessages: (accountId: string, path: string) => void
   /** accountId -> labels: Gmail label folders get their colour, keyword accounts a Labels list. */
   labelSets?: Record<string, AccountLabels>
 }
@@ -91,6 +77,11 @@ export function Sidebar(p: Props) {
   useEffect(() => saveUi(UI_KEYS.sidebarCollapsed, collapsed), [collapsed])
   const toggle = (k: string) => setCollapsed((c) => ({ ...c, [k]: !c[k] }))
   const enabled = p.accounts.filter((a) => a.enabled)
+
+  const drop = (accountId: string, path: string) => ({
+    accepts: () => p.canDrop(accountId, path),
+    run: () => p.onDropMessages(accountId, path)
+  })
 
   const isSel = (accountId: string, path: string) =>
     p.selection.kind === 'mailbox' &&
@@ -137,6 +128,7 @@ export function Sidebar(p: Props) {
               count={totalInbox}
               selected={p.selection.kind === 'all-inboxes'}
               onClick={() => p.onSelect({ kind: 'all-inboxes' })}
+              onContextMenu={p.onAllInboxesMenu}
               expander={
                 enabled.length > 1
                   ? { open: !collapsed.inboxes, onToggle: () => toggle('inboxes') }
@@ -157,6 +149,7 @@ export function Sidebar(p: Props) {
                     selected={isSel(a.id, path)}
                     onClick={() => p.onSelect({ kind: 'mailbox', accountId: a.id, path })}
                     onContextMenu={(x, y) => p.onMailboxMenu(a.id, path, x, y)}
+                    drop={drop(a.id, path)}
                   />
                 )
               })}
@@ -212,7 +205,7 @@ export function Sidebar(p: Props) {
               return (
               <Item
                 key={b.path}
-                icon={b.specialUse ? ICONS[b.specialUse] : Folder}
+                icon={b.specialUse ? FOLDER_ICONS[b.specialUse] : Folder}
                 dot={colour}
                 label={b.name}
                 depth={b.depth}
@@ -220,6 +213,7 @@ export function Sidebar(p: Props) {
                 selected={isSel(a.id, b.path)}
                 onClick={() => p.onSelect({ kind: 'mailbox', accountId: a.id, path: b.path })}
                 onContextMenu={(x, y) => p.onMailboxMenu(a.id, b.path, x, y)}
+                drop={drop(a.id, b.path)}
               />
               )
             })}
@@ -267,11 +261,27 @@ function Item(props: {
   onClick: () => void
   expander?: { open: boolean; onToggle: () => void }
   onContextMenu?: (x: number, y: number) => void
+  /** Takes dragged messages. */
+  drop?: { accepts: () => boolean; run: () => void }
 }) {
   const Icon = props.icon
+  const [over, setOver] = useState(false)
+  const accept = (e: DragEvent) => {
+    if (!props.drop || !e.dataTransfer.types.includes(DRAG_TYPE) || !props.drop.accepts()) return false
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    return true
+  }
   return (
     <button
-      className={`sb-item ${props.selected ? 'is-selected' : ''}`}
+      className={`sb-item ${props.selected ? 'is-selected' : ''} ${over ? 'is-drop' : ''}`}
+      onDragEnter={(e) => accept(e) && setOver(true)}
+      onDragOver={(e) => accept(e) && setOver(true)}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false)}
+      onDrop={(e) => {
+        setOver(false)
+        if (accept(e)) props.drop!.run()
+      }}
       style={{ paddingLeft: 8 + (props.depth ?? 0) * 16 }}
       title={props.title}
       onClick={props.onClick}

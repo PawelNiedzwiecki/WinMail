@@ -183,6 +183,9 @@ export function registerIpc(
     mail.snooze(id, path, uids, until, v)
   )
   handle('mail:unsnooze', (id: string, ids: string[]) => mail.unsnooze(id, ids))
+  handle('mail:listSnoozed', () => mail.listSnoozed())
+  handle('mail:setSnoozeTime', (id: string, ids: string[], until: string | null) => mail.setSnoozeTime(id, ids, until))
+  handle('mail:emptyFolder', (id: string, path: string) => mail.emptyFolder(id, path))
   handle('mail:saveAttachment', async (id: string, path: string, uid: number, index: number, v?: string) => {
     const { filename, content } = await mail.getAttachment(id, path, uid, index, v)
     const file = await saveDialog(filename)

@@ -4,6 +4,8 @@ interface Props {
   count: number
   /** How many of the messages are already in the Bin, so Delete removes them for good. */
   forever?: number
+  /** Empty Bin or Empty Junk: the folder's name and its account. Everything in it is deleted for good. */
+  empty?: { folder: string; account: string }
   onConfirm: () => void
   onClose: () => void
 }
@@ -19,14 +21,18 @@ export function ConfirmDeleteDialog(p: Props) {
   }
   const forever = p.forever ?? 0
   const all = forever > 0 && forever === p.count
-  const title = all
+  const title = p.empty
+    ? `Empty ${p.empty.folder}?`
+    : all
     ? p.count === 1
       ? 'Delete forever?'
       : `Delete ${p.count} messages forever?`
     : p.count === 1
       ? 'Delete this message?'
       : `Delete ${p.count} messages?`
-  const body = all
+  const body = p.empty
+    ? `Every message in ${p.empty.folder} (${p.empty.account}) will be deleted for good. This can’t be undone.`
+    : all
     ? p.count === 1
       ? 'It is already in the Bin, so it will be deleted for good. This can’t be undone.'
       : 'They are already in the Bin, so they will be deleted for good. This can’t be undone.'
@@ -54,7 +60,7 @@ export function ConfirmDeleteDialog(p: Props) {
             Cancel
           </button>
           <button className="btn btn-danger" autoFocus onClick={confirm}>
-            {forever > 0 ? 'Delete forever' : 'Delete'}
+            {p.empty ? `Empty ${p.empty.folder}` : forever > 0 ? 'Delete forever' : 'Delete'}
           </button>
         </>
       }

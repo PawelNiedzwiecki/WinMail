@@ -3369,6 +3369,57 @@ textarea {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2), 0 0 0 1px #ff9f0a;
 }
 
+/* ---------- Triage: drag to a folder, search scope, recent folders, expanded messages ---------- */
+.sb-item.is-drop {
+  background: var(--sidebar-selected);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.drag-ghost {
+  position: fixed;
+  /* Off screen: only the browser's picture of it is seen. */
+  top: -100px;
+  left: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.list-search-scope {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 12px 6px;
+}
+.list-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 16px;
+  overflow-wrap: anywhere;
+}
+.picker-head {
+  padding: 8px 10px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.thread-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.thread-tools .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.reply-buttons.thread-actions {
+  margin-top: 12px;
+}
+
 /* Read by screen readers, not shown. */
 .sr-only {
   position: absolute;
