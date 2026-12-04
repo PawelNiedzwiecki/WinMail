@@ -198,7 +198,7 @@ export async function signIn(loginHint?: string): Promise<GoogleSignIn> {
     redirect_uri: redirectUri
   })
   // Google's consent screen lets people untick individual permissions.
-  if (!t.scope?.split(' ').includes(MAIL_SCOPE)) {
+  if (!t.scope?.split(/\s+/).some(scope => scope === MAIL_SCOPE)) {
     throw new Error('WinMail needs permission to read, send and delete your Gmail. Sign in again and allow it.')
   }
   if (!t.refresh_token) throw new Error('Google did not return a refresh token. Try again.')
