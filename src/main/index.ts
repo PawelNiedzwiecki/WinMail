@@ -67,8 +67,10 @@ let mail: MailService | null = null
 let outbox: Outbox | null = null
 let cache: MailCache | null = null
 let mainWin: BrowserWindow | null = null
-/** Pop-out compose windows by web contents id, with what each was opened with. */
-const popouts = new Map<number, { win: BrowserWindow; payload: unknown }>()
+/** Pop-out compose windows by web contents id: what each was opened with, and the drafts it has held. */
+const popouts = new Map<number, { win: BrowserWindow; payload: unknown; drafts: Set<string> }>()
+const draftKey = (accountId: unknown, uid: unknown) =>
+  typeof accountId === 'string' && typeof uid === 'number' ? `${accountId}|${uid}` : ''
 /** Message windows by web contents id, with the message each shows. */
 const readers = new Map<number, { win: BrowserWindow; summary: MessageSummary }>()
 const mainWindow = () => (mainWin && !mainWin.isDestroyed() ? mainWin : null)
@@ -354,7 +356,8 @@ function createPopout(payload: unknown): void {
     popouts.size
   )
   const id = win.webContents.id
-  popouts.set(id, { win, payload })
+  const session = (payload as { session?: { accountId?: unknown; draftUid?: unknown } } | null)?.session
+  popouts.set(id, { win, payload, drafts: new Set([draftKey(session?.accountId, session?.draftUid)].filter(Boolean)) })
   win.on('closed', () => popouts.delete(id))
   win.once('ready-to-show', () => win.show())
   wireWindow(win, POPOUT_BAR)
@@ -415,6 +418,22 @@ function registerPopouts(): void {
   )
   ipcMain.handle('reader:payload', (e) => answer(() => readers.get(e.sender.id)?.summary ?? null))
   ipcMain.handle('popout:list', () => answer(() => [...popouts.values()].map((p) => idOf(p.payload)).filter(Boolean)))
+  // Each save gives the draft a new UID. Earlier ones are kept, for a Drafts list that hasn't reloaded yet.
+  ipcMain.on('popout:draft', (e, accountId: unknown, uid: unknown) => {
+    const key = draftKey(accountId, uid)
+    if (key) popouts.get(e.sender.id)?.drafts.add(key)
+  })
+  ipcMain.handle('popout:focusDraft', (e, accountId: unknown, uid: unknown) =>
+    answer(() => {
+      if (e.sender !== mainWindow()?.webContents) return false
+      const open = [...popouts.values()].find((p) => !p.win.isDestroyed() && p.drafts.has(draftKey(accountId, uid)))
+      if (!open) return false
+      if (open.win.isMinimized()) open.win.restore()
+      open.win.show()
+      open.win.focus()
+      return true
+    })
+  )
   // Only pop-outs and message windows speak to the main window this way; it has its own channels.
   ipcMain.on('popout:send', (e, message: unknown) => {
     if (popouts.has(e.sender.id) || readers.has(e.sender.id)) mainWindow()?.webContents.send('popout:message', message)

@@ -154,6 +154,8 @@ const api: WinMailApi = {
   openComposeWindow: (payload) => call('popout:open', payload),
   popoutPayload: () => call('popout:payload'),
   listPopouts: () => call('popout:list'),
+  popoutDraft: (accountId, uid) => ipcRenderer.send('popout:draft', accountId, uid),
+  focusPopoutDraft: (accountId, uid) => call('popout:focusDraft', accountId, uid),
   popoutSend: (message) => ipcRenderer.send('popout:send', message),
   onPopoutMessage: (cb) => on('popout:message', cb),
 
