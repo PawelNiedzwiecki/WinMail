@@ -88,7 +88,8 @@ export interface SanitizeOptions {
 }
 
 export function sanitizeFragment(html: string, opts: SanitizeOptions = {}): DocumentFragment {
-  const frag = purify.sanitize(html, CONFIG)
+  // DOMPurify 3.5.1 types the fragment as nullable; an empty one is the safe answer.
+  const frag = purify.sanitize(html, CONFIG) ?? document.createDocumentFragment()
   if (opts.blockRemote) parkRemoteImages(frag)
   return frag
 }

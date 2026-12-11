@@ -3,14 +3,60 @@ import type { AuditResult, ListMessage, MailingList, MoveTarget, SendInput, Unsu
 import { AUDIT_DAYS, listKey, parseMailto, rankLists } from '../shared/unsubscribe'
 import type { Store } from './store'
 
+/**
+ * The unsubscribe link comes from the sender, so it is untrusted: it must not aim WinMail at the user's own machine or
+ * network (localhost, private, link-local and cloud-metadata addresses, single-label hosts, or a URL with a login).
+ * Names are not resolved here, so this stops literal addresses and obvious internal names, not DNS tricks.
+ */
+export function isPublicHttpsUrl(raw: string): boolean {
+  let u: URL
+  try {
+    u = new URL(raw)
+  } catch {
+    return false
+  }
+  if (u.protocol !== 'https:' || u.username || u.password) return false
+  const host = u.hostname.toLowerCase().replace(/\.$/, '')
+  if (!host) return false
+  if (host.startsWith('[')) {
+    // IPv6 literal: allow only global unicast (2000::/3), and not IPv4-mapped or documentation ranges.
+    const h = host.slice(1, -1)
+    return /^[23][0-9a-f]{0,3}:/.test(h) && !h.startsWith('2001:db8') && !h.includes('.')
+  }
+  const v4 = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/)
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])]
+    if (v4.slice(1).some((n) => Number(n) > 255)) return false
+    return !(
+      a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 192 && b === 0) ||
+      (a === 198 && (b === 18 || b === 19))
+    )
+  }
+  if (/^[\d.x]+$/i.test(host)) return false // 0x7f.1, 2130706433 and other odd numeric forms
+  if (!host.includes('.')) return false
+  return !/(^|\.)(localhost|local|internal|lan|home|corp|intranet)$/.test(host)
+}
+
 /** RFC 8058 one-click unsubscribe: a POST to the https link the sender gave. */
 export async function oneClick(url: string): Promise<void> {
-  if (!/^https:\/\//i.test(url)) throw new Error('Only secure unsubscribe links are supported.')
+  if (!isPublicHttpsUrl(url)) throw new Error('Only secure unsubscribe links to public websites are supported.')
   const res = await net.fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: 'List-Unsubscribe=One-Click'
+    body: 'List-Unsubscribe=One-Click',
+    // No cookies, and no following a redirect to somewhere the check above never saw.
+    credentials: 'omit',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(15_000)
   })
+  if (res.status >= 300 && res.status < 400) {
+    throw new Error("The sender's server sent us somewhere else. Try the link in the message instead.")
+  }
   if (!res.ok) throw new Error(`The sender's server answered ${res.status}. Try the link in the message instead.`)
 }
 

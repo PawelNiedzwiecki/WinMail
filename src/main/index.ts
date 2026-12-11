@@ -7,6 +7,7 @@ import {
   shell,
   nativeTheme,
   screen,
+  session,
   type MenuItemConstructorOptions,
   type Tray
 } from 'electron'
@@ -448,6 +449,11 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', () => void showMain())
 
   app.whenReady().then(() => {
+    // The only browser permission WinMail uses is writing text to the clipboard ("View source > Copy").
+    // Camera, location, MIDI and the rest are denied, whatever a page asks for.
+    const allowed = (permission: string) => permission === 'clipboard-sanitized-write'
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, done) => done(allowed(permission)))
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed(permission))
     // Windows shows notifications only for an app with an AppUserModelID; match the installer's appId.
     // Dev runs get their own: the taskbar picks its icon by this ID, so a Start Menu shortcut
     // pointing at the dev Electron could replace the installed app's icon.
