@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ net: { fetch: vi.fn() } }))
 
 import type { Account, ListMessage } from '../shared/types'
-import { Unsubscriber, type AuditMail } from './unsubscribe'
+import { net } from 'electron'
+import { isPublicHttpsUrl, oneClick, Unsubscriber, type AuditMail } from './unsubscribe'
 import type { Store } from './store'
 
 let uid = 0
@@ -119,5 +120,57 @@ describe('Unsubscriber', () => {
     expect(r[0]!.error).toMatch(/500/)
     expect(t.unsubscribed()).toEqual({})
     expect(t.audit.move).not.toHaveBeenCalled()
+  })
+})
+
+describe('isPublicHttpsUrl', () => {
+  it.each([
+    'https://news.example.com/u?id=1',
+    'https://203.0.113.9/u',
+    'https://[2606:4700::1111]/u',
+    'https://172.32.0.1/u'
+  ])('allows %s', (u) => expect(isPublicHttpsUrl(u)).toBe(true))
+
+  it.each([
+    'http://news.example.com/u',
+    'https://localhost/u',
+    'https://app.localhost/u',
+    'https://127.0.0.1/u',
+    'https://10.0.0.5/u',
+    'https://172.16.0.1/u',
+    'https://192.168.1.1/u',
+    'https://169.254.169.254/latest/meta-data',
+    'https://100.64.0.1/u',
+    'https://0.0.0.0/u',
+    'https://2130706433/u',
+    'https://0x7f.1/u',
+    'https://[::1]/u',
+    'https://[::ffff:127.0.0.1]/u',
+    'https://[fe80::1]/u',
+    'https://nas/u',
+    'https://printer.local/u',
+    'https://user:pw@news.example.com/u',
+    'not a url'
+  ])('refuses %s', (u) => expect(isPublicHttpsUrl(u)).toBe(false))
+})
+
+describe('oneClick', () => {
+  it('refuses to POST to an internal address without fetching', async () => {
+    const fetch = vi.mocked(net.fetch)
+    fetch.mockClear()
+    await expect(oneClick('https://127.0.0.1:8080/x')).rejects.toThrow(/public websites/)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('does not follow redirects or send cookies, and treats a redirect as a failure', async () => {
+    const fetch = vi.mocked(net.fetch)
+    fetch.mockResolvedValueOnce({ status: 302, ok: false } as Response)
+    await expect(oneClick('https://news.example.com/u')).rejects.toThrow(/somewhere else/)
+    expect(fetch.mock.calls.at(-1)![1]).toMatchObject({ redirect: 'manual', credentials: 'omit', method: 'POST' })
+  })
+
+  it('succeeds on a 200', async () => {
+    vi.mocked(net.fetch).mockResolvedValueOnce({ status: 200, ok: true } as Response)
+    await expect(oneClick('https://news.example.com/u')).resolves.toBeUndefined()
   })
 })
