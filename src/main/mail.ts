@@ -13,7 +13,7 @@ import type Mail from 'nodemailer/lib/mailer'
 import { simpleParser, type AddressObject, type HeaderLines } from 'mailparser'
 import { randomUUID } from 'crypto'
 import { mkdir, writeFile } from 'fs/promises'
-import { basename, join } from 'path'
+import { join } from 'path'
 import type {
   Account,
   AccountInput,
@@ -67,7 +67,7 @@ import { headerValue, isReplyHeaders, messageIds, parentIds } from './headers'
 import { imapNeedsCheck, keepImap, toGmailQuery, toImapSearch } from './query'
 import { GoogleTokens, signIn as googleSignIn, type GoogleSignIn } from './google'
 import { errorKind, friendlyError as describeError, isAuthError } from '../shared/errors'
-import { TEMP_ROOT } from './attachments'
+import { TEMP_ROOT, safeFileName } from './attachments'
 import { buildReply, findCalendarPart, isInlineCalendar, parseInvite } from './calendar'
 
 /** Either a password or an OAuth access token (XOAUTH2). */
@@ -1433,7 +1433,7 @@ export class MailService {
           .filter(({ a }) => !a.related && !isInlineCalendar(a))
           .map(({ a, index }) => ({
             index,
-            filename: a.filename || 'attachment',
+            filename: safeFileName(a.filename),
             contentType: a.contentType,
             size: a.size
           }))
@@ -1473,7 +1473,7 @@ export class MailService {
         const p = await simpleParser(source)
         const a = p.attachments[index]
         if (!a) throw new Error('Attachment not found.')
-        return { filename: a.filename || 'attachment', content: a.content }
+        return { filename: safeFileName(a.filename), content: a.content }
       },
       uidValidity
     )
@@ -2446,7 +2446,7 @@ export class MailService {
     const attachments: OutgoingAttachment[] = []
     for (const [i, a] of p.attachments.entries()) {
       if (a.related) continue
-      const filename = basename(a.filename || 'attachment')
+      const filename = safeFileName(a.filename)
       const file = join(dir, String(i), filename)
       await mkdir(join(dir, String(i)), { recursive: true })
       await writeFile(file, a.content)

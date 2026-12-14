@@ -27,7 +27,7 @@ import type { Deliveries } from './delivery'
 import type { Newsletters } from './newsletters'
 import { oneClick, type Unsubscriber } from './unsubscribe'
 import { askSearch, briefParagraph, runAi } from './ai'
-import { AttachmentGrants, TEMP_ROOT, saveTempFile } from './attachments'
+import { AttachmentGrants, TEMP_ROOT, markFromInternet, saveTempFile } from './attachments'
 
 type Handler = (...args: never[]) => unknown
 type Flags = { seen?: boolean; flagged?: boolean }
@@ -189,7 +189,10 @@ export function registerIpc(
   handle('mail:saveAttachment', async (id: string, path: string, uid: number, index: number, v?: string) => {
     const { filename, content } = await mail.getAttachment(id, path, uid, index, v)
     const file = await saveDialog(filename)
-    if (file) await writeFile(file, content)
+    if (file) {
+      await writeFile(file, content)
+      await markFromInternet(file)
+    }
     return file
   })
   handle('mail:answerInvite', (id: string, path: string, uid: number, answer: InviteAnswer, v?: string) =>
@@ -202,7 +205,11 @@ export function registerIpc(
   })
   handle('file:saveText', async (name: string, text: string) => {
     const file = await saveDialog(name)
-    if (file) await writeFile(file, text, 'utf8')
+    // Today only "View source" saves through here: the raw message, as the sender wrote it.
+    if (file) {
+      await writeFile(file, text, 'utf8')
+      await markFromInternet(file)
+    }
     return file
   })
   handle('file:print', (html: string) => printHtml(html))

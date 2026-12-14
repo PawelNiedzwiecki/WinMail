@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('electron', () => ({ net: { fetch: vi.fn() } }))
+vi.mock('electron', () => ({
+  net: { fetch: vi.fn(), resolveHost: vi.fn(async () => ({ endpoints: [{ address: '93.184.215.14' }] })) }
+}))
 
 import type { Account, ListMessage } from '../shared/types'
 import { net } from 'electron'
@@ -172,5 +174,23 @@ describe('oneClick', () => {
   it('succeeds on a 200', async () => {
     vi.mocked(net.fetch).mockResolvedValueOnce({ status: 200, ok: true } as Response)
     await expect(oneClick('https://news.example.com/u')).resolves.toBeUndefined()
+  })
+})
+
+describe('oneClick host lookup', () => {
+  it('does not post to a public name that resolves to a local address', async () => {
+    vi.mocked(net.fetch).mockClear()
+    for (const address of ['127.0.0.1', '192.168.1.1', '169.254.169.254', '::1', 'fd00::1']) {
+      vi.mocked(net.resolveHost).mockResolvedValueOnce({ endpoints: [{ address }] } as Electron.ResolvedHost)
+      await expect(oneClick('https://rebind.example.com/u')).rejects.toThrow('public websites')
+    }
+    expect(net.fetch).not.toHaveBeenCalled()
+  })
+
+  it('does not post when the name cannot be looked up', async () => {
+    vi.mocked(net.fetch).mockClear()
+    vi.mocked(net.resolveHost).mockRejectedValueOnce(new Error('ENOTFOUND'))
+    await expect(oneClick('https://gone.example.com/u')).rejects.toThrow('could not be found')
+    expect(net.fetch).not.toHaveBeenCalled()
   })
 })

@@ -127,6 +127,11 @@ export function buildReply(text: string, me: Address, answer: InviteAnswer): { i
   const organizer = mailto(ev.component.getFirstPropertyValue('organizer'))
   if (!organizer) throw new Error("This invitation doesn't say who sent it, so there's no one to answer.")
 
+  // The invitation is the sender's text: the answer goes to one address, never to a list written into ORGANIZER.
+  if (!/^[^\s@,;<>"]+@[^\s@,;<>"]+$/.test(organizer)) {
+    throw new Error("This invitation's organiser address isn't valid, so no answer was sent.")
+  }
+
   const reply = new ICAL.Component('vcalendar')
   reply.addPropertyWithValue('prodid', '-//WinMail//Calendar reply//EN')
   reply.addPropertyWithValue('version', '2.0')
