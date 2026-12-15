@@ -124,6 +124,14 @@ export class Contacts {
     this.emit(accountId)
   }
 
+  /** Deletes what was collected for an account that is being removed, on disk too. */
+  forget(accountId: string): void {
+    this.scanned.delete(accountId)
+    if (!this.accounts[accountId]) return
+    delete this.accounts[accountId]
+    this.save()
+  }
+
   /** Reads the account again, e.g. after signing in with new permissions. */
   rescan(accountId: string): void {
     this.scanned.delete(accountId)
@@ -142,7 +150,9 @@ export class Contacts {
         this.emit(acc.id)
       }
       const ids = new Set(this.store.listAccounts().map((a) => a.id))
-      for (const id of Object.keys(this.accounts)) if (!ids.has(id)) delete this.accounts[id]
+      const gone = Object.keys(this.accounts).filter((id) => !ids.has(id))
+      for (const id of gone) delete this.accounts[id]
+      if (gone.length) this.save()
     })().finally(() => (this.scanning = null))
     return this.scanning
   }

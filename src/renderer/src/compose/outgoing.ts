@@ -1,4 +1,4 @@
-import { restoreRemoteImages, sanitizeFragment, sanitizeHtml } from './sanitize'
+import { inertBox, restoreRemoteImages, sanitizeFragment, sanitizeHtml } from './sanitize'
 
 /** Font the message is written and sent in; the editor uses the same stack. */
 export const MAIL_FONT = "'Segoe UI', system-ui, -apple-system, Arial, sans-serif"
@@ -41,7 +41,7 @@ export const isIndent = (el: Element) => /margin[^;]*40px/i.test(el.getAttribute
 
 /** Editor content (plus a still-folded quote) as the message's HTML and plain-text parts. */
 export function toOutgoing(body: string, quote: string | null): { html: string; text: string } {
-  const root = document.createElement('div')
+  const root = inertBox()
   root.append(sanitizeFragment(body + (quote ?? '')))
   restoreRemoteImages(root)
   stripThemeStyles(root)
@@ -185,7 +185,7 @@ export function toPlainText(root: Node): string {
 
 /** Plain text of an HTML string, e.g. a quote added to a plain-text message. */
 export function htmlToPlain(html: string): string {
-  const root = document.createElement('div')
+  const root = inertBox()
   root.append(sanitizeFragment(html))
   return toPlainText(root)
 }

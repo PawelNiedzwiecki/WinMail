@@ -107,6 +107,7 @@ export function registerIpc(
     cache.forgetAccount(id)
     if (store.listAccounts().find((a) => a.id === id)?.auth === 'oauth') void revoke(store.getPassword(id))
     store.removeAccount(id)
+    contacts.forget(id)
   })
   handle('accounts:addGoogle', async () => {
     const res = await mail.addGoogleAccount()

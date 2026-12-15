@@ -83,19 +83,31 @@ const CONFIG = {
 }
 
 export interface SanitizeOptions {
-  /** Park remote images (see `parkRemoteImages`); for quoted and forwarded mail. */
-  blockRemote?: boolean
+  /**
+   * Park remote images (see `parkRemoteImages`): all of them, for mail being quoted or forwarded, or only those
+   * inside a quote, for a reopened draft, where the rest are the user's own.
+   */
+  blockRemote?: boolean | 'quoted'
+}
+
+/**
+ * An empty <div> in a document of its own, for working on mail markup. In the app's document an <img> is downloaded
+ * as soon as it has a `src`, even when it is never shown, which would fire the sender's tracking pixels. Here nothing
+ * loads.
+ */
+export function inertBox(): HTMLElement {
+  return document.implementation.createHTMLDocument('').createElement('div')
 }
 
 export function sanitizeFragment(html: string, opts: SanitizeOptions = {}): DocumentFragment {
   // DOMPurify 3.5.1 types the fragment as nullable; an empty one is the safe answer.
   const frag = purify.sanitize(html, CONFIG) ?? document.createDocumentFragment()
-  if (opts.blockRemote) parkRemoteImages(frag)
+  if (opts.blockRemote) parkRemoteImages(frag, opts.blockRemote === 'quoted')
   return frag
 }
 
 export function sanitizeHtml(html: string, opts: SanitizeOptions = {}): string {
-  const box = document.createElement('div')
+  const box = inertBox()
   box.append(sanitizeFragment(html, opts))
   return box.innerHTML
 }
@@ -104,8 +116,8 @@ export function sanitizeHtml(html: string, opts: SanitizeOptions = {}): string {
  * Remote images wait in data-winmail-src while composing, so replying to a newsletter doesn't
  * fire its tracking pixels. The address goes back on when the message is sent.
  */
-export function parkRemoteImages(root: ParentNode): void {
-  root.querySelectorAll('img[src]').forEach((img) => {
+export function parkRemoteImages(root: ParentNode, quotedOnly = false): void {
+  root.querySelectorAll(quotedOnly ? '.gmail_quote img[src], blockquote img[src]' : 'img[src]').forEach((img) => {
     const src = img.getAttribute('src')!
     if (!/^https?:/i.test(src)) return
     img.setAttribute('data-winmail-src', src)
@@ -113,7 +125,10 @@ export function parkRemoteImages(root: ParentNode): void {
   })
 }
 
-/** Only an http(s) address goes back on, even if something skipped the sanitizer's check. */
+/**
+ * Only an http(s) address goes back on, even if something skipped the sanitizer's check. `root` must be in an
+ * `inertBox`, or putting the address back downloads the image.
+ */
 export function restoreRemoteImages(root: ParentNode): void {
   root.querySelectorAll('img[data-winmail-src]').forEach((img) => {
     const src = img.getAttribute('data-winmail-src')!.trim()

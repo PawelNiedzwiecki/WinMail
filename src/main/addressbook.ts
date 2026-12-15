@@ -93,6 +93,8 @@ async function peoplePages(accessToken: string, url: string, key: 'connections' 
 const MULTIGET_BATCH = 100
 
 async function dav(url: string, method: string, depth: string, body: string, auth: string): Promise<string> {
+  // The server names the next address to ask; the password never goes out unencrypted, whatever it says.
+  if (!/^https:/i.test(url)) throw new Error('The contacts server asked for an insecure connection.')
   const res = await fetch(url, {
     method,
     headers: { Authorization: auth, Depth: depth, 'Content-Type': 'application/xml; charset=utf-8' },

@@ -1,4 +1,4 @@
-import { escapeHtml } from './sanitize'
+import { escapeHtml, inertBox } from './sanitize'
 
 /** A plain-text signature as HTML: escaped, line breaks kept, web addresses linked. */
 export function signatureHtml(text: string): string {
@@ -19,7 +19,7 @@ export function signatureBlock(text: string, dashes: boolean): string {
 /** Compares signature markup the way the editor may have reserialised it. */
 export function sameMarkup(a: string, b: string): boolean {
   const norm = (html: string) => {
-    const box = document.createElement('div')
+    const box = inertBox()
     box.innerHTML = html
     return box.innerHTML.replace(/\s+/g, ' ').trim()
   }
