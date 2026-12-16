@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync } from 'fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { MessageDetail } from '../shared/types'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
 
@@ -46,5 +47,28 @@ describe('MailCache schema 4', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM views').get()).toEqual({ n: 0 })
     expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 })
     db.close()
+  })
+})
+
+describe('MailCache.forgetAccount', () => {
+  it('leaves none of the account’s mail in the file, and keeps the other accounts', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'winmail-cache-'))
+    dirs.push(dir)
+    const file = join(dir, 'mail-cache.db')
+    new MailCache(file).close()
+    const db = new DatabaseSync(file)
+    db.exec(`INSERT INTO folders (account_id, path, uid_validity) VALUES ('gone', 'INBOX', '1'), ('kept', 'INBOX', '1')`)
+    db.close()
+    const cache = new MailCache(file)
+    const detail = (text: string) => ({ text: text.repeat(2000), subject: text }) as unknown as MessageDetail
+    for (const [account, text] of [['gone', 'PRIVATE-GONE'], ['kept', 'PRIVATE-KEPT']] as const) {
+      for (let uid = 1; uid <= 5; uid++) expect(cache.saveBody(account, 'INBOX', uid, detail(text), '1')).toBe(true)
+    }
+    const onDisk = () => ['', '-wal'].map((s) => (existsSync(file + s) ? readFileSync(file + s, 'latin1') : '')).join('')
+    expect(onDisk()).toContain('PRIVATE-GONE')
+    cache.forgetAccount('gone')
+    expect(onDisk()).not.toContain('PRIVATE-GONE')
+    expect(cache.body('kept', 'INBOX', 3)?.detail.subject).toBe('PRIVATE-KEPT')
+    cache.close()
   })
 })
