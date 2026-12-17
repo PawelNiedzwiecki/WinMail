@@ -2,8 +2,9 @@ import DOMPurify from 'dompurify'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { trackLinks } from '../linkHover'
 
+// localName, not tagName: an SVG <a> has the lower-case tagName "a", and Chromium ignores <base target> for it.
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
-  if (node.tagName === 'A') {
+  if (node.localName === 'a') {
     node.setAttribute('target', '_blank')
     node.setAttribute('rel', 'noopener noreferrer')
   }

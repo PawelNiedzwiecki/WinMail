@@ -31,6 +31,7 @@ import { loadWindowState, trackWindowState } from './windowState'
 import { createTray } from './tray'
 import { watchConnectivity } from './connectivity'
 import { readMailto } from '../shared/mailto'
+import { frameMayLoad } from '../shared/links'
 import type { MailtoEvent, MessageSummary, OpenMessageEvent, Settings, WaitingInfo, WaitingOpenEvent } from '../shared/types'
 // Copied next to the build output, so it is there in dev and in the installed app alike.
 import appIcon from '../../build/icon.ico?asset'
@@ -203,6 +204,12 @@ function wireWindow(win: BrowserWindow, overlayHeight?: number, onHide?: () => v
       e.preventDefault()
       openLink(win, url)
     }
+  })
+  // The message frame too: a link there that doesn't open a new window (an SVG <a>) would load the page inside it.
+  win.webContents.on('will-frame-navigate', (e) => {
+    if (e.isMainFrame || frameMayLoad(e.url)) return
+    e.preventDefault()
+    openLink(win, e.url)
   })
 
   const theme = () => {

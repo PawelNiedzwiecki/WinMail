@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hostInText, linkMismatch, pastedUrl, splitUrl } from './links'
+import { frameMayLoad, hostInText, linkMismatch, pastedUrl, splitUrl } from './links'
 
 describe('splitting a link address around its host', () => {
   it('splits a web address', () => {
@@ -85,5 +85,22 @@ describe('pastedUrl', () => {
     expect(pastedUrl('javascript:alert(1)')).toBeNull()
     expect(pastedUrl('https://')).toBeNull()
     expect(pastedUrl('')).toBeNull()
+  })
+})
+
+describe('what the message frame may load', () => {
+  it('allows the message document itself', () => {
+    expect(frameMayLoad('about:srcdoc')).toBe(true)
+    expect(frameMayLoad('about:blank')).toBe(true)
+  })
+
+  it('refuses a page a link would load inside WinMail', () => {
+    expect(frameMayLoad('https://evil.example/login')).toBe(false)
+    expect(frameMayLoad('http://127.0.0.1:8080/')).toBe(false)
+    expect(frameMayLoad('mailto:a@example.com')).toBe(false)
+    expect(frameMayLoad('data:text/html,<h1>hi</h1>')).toBe(false)
+    expect(frameMayLoad('file:///C:/Windows/win.ini')).toBe(false)
+    expect(frameMayLoad('about:srcdoc#x')).toBe(false)
+    expect(frameMayLoad('javascript:alert(1)')).toBe(false)
   })
 })
