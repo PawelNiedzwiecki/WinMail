@@ -15,6 +15,41 @@ const TEMP_MAX_AGE_MS = 7 * 24 * 60 * 60_000
 
 const key = (path: string) => resolve(path).toLowerCase()
 
+/** Characters that hide or reorder what a name shows, so "exe.jpg" can really end in ".exe". */
+const HIDDEN_CHARS = /[\x00-\x1f\x7f-\x9f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff]/g
+const MAX_NAME = 180
+
+/**
+ * An attachment's name comes from the sender. Returns a plain file name: no folders (so it can't point the Save
+ * dialog or a temporary copy somewhere else), no hidden or reordering characters, nothing Windows refuses.
+ */
+export function safeFileName(name: string | undefined, fallback = 'attachment'): string {
+  let n = (name ?? '')
+    .split(/[\\/]/)
+    .pop()!
+    .replace(HIDDEN_CHARS, '')
+    .replace(/[<>:"|?*]/g, '_')
+    .trim()
+    .replace(/[. ]+$/, '')
+  if (n.length > MAX_NAME) {
+    const ext = /\.[^.]{1,16}$/.exec(n)?.[0] ?? ''
+    n = n.slice(0, MAX_NAME - ext.length) + ext
+  }
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n)) n = `_${n}`
+  return n || fallback
+}
+
+/**
+ * Marks a saved file as downloaded from the internet (Mark of the Web), so SmartScreen and Office Protected View
+ * treat it as they treat a browser download. NTFS only: on other drives there is nowhere to put the mark.
+ */
+export async function markFromInternet(path: string, platform: string = process.platform): Promise<void> {
+  if (platform !== 'win32') return
+  await writeFile(`${path}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n').catch((err) =>
+    console.error('[attachments] could not mark the saved file:', err instanceof Error ? err.message : err)
+  )
+}
+
 /**
  * Attachment paths the renderer may send: files the user picked or dropped, plus WinMail's
  * own copies. Anything else is refused, so a compromised page can't attach arbitrary files.
@@ -53,7 +88,7 @@ export async function saveTempFile(name: string, bytes: Uint8Array): Promise<Out
   if (bytes.byteLength > MAX_PASTE_BYTES) throw new Error('This image is too large to paste. Attach it as a file instead.')
   const dir = join(TEMP_ROOT, 'paste', randomUUID())
   await mkdir(dir, { recursive: true })
-  const filename = basename(name).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'image.png'
+  const filename = safeFileName(name, 'image.png')
   const path = join(dir, filename)
   await writeFile(path, bytes)
   return { path, filename, size: bytes.byteLength }

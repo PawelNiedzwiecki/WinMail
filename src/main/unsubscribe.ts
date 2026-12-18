@@ -6,7 +6,7 @@ import type { Store } from './store'
 /**
  * The unsubscribe link comes from the sender, so it is untrusted: it must not aim WinMail at the user's own machine or
  * network (localhost, private, link-local and cloud-metadata addresses, single-label hosts, or a URL with a login).
- * Names are not resolved here, so this stops literal addresses and obvious internal names, not DNS tricks.
+ * This checks what the link says; `oneClick` also checks the addresses its name resolves to.
  */
 export function isPublicHttpsUrl(raw: string): boolean {
   let u: URL
@@ -42,9 +42,21 @@ export function isPublicHttpsUrl(raw: string): boolean {
   return !/(^|\.)(localhost|local|internal|lan|home|corp|intranet)$/.test(host)
 }
 
+/**
+ * A public-looking name can still point at this machine or the local network, so every address it resolves to is
+ * checked too. The request looks the name up again, so a server that changes its answer in between is not stopped.
+ */
+async function resolvesToPublic(url: string): Promise<boolean> {
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, '')
+  const { endpoints } = await net.resolveHost(host).catch(() => {
+    throw new Error("The sender's server could not be found. Try the link in the message instead.")
+  })
+  return endpoints.every(({ address }) => isPublicHttpsUrl(`https://${address.includes(':') ? `[${address}]` : address}`))
+}
+
 /** RFC 8058 one-click unsubscribe: a POST to the https link the sender gave. */
 export async function oneClick(url: string): Promise<void> {
-  if (!isPublicHttpsUrl(url)) throw new Error('Only secure unsubscribe links to public websites are supported.')
+  if (!isPublicHttpsUrl(url) || !(await resolvesToPublic(url))) throw new Error('Only secure unsubscribe links to public websites are supported.')
   const res = await net.fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
