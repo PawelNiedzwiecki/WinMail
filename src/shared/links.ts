@@ -76,6 +76,15 @@ export function linkMismatch(text: string, href: string): { shown: string; real:
   return { shown: bare(shown), real: bare(real) }
 }
 
+/**
+ * Whether a frame inside a window may load this address. The only frame WinMail has is the message frame, which
+ * shows `srcdoc`; a link that would load anything else there (an SVG link ignores `<base target>`) goes to the
+ * browser instead, so a sender's page never shows inside WinMail without the message's CSP.
+ */
+export function frameMayLoad(url: string): boolean {
+  return /^about:(srcdoc|blank)$/i.test(url)
+}
+
 /** Pasted text that is one web or mail address and nothing else, so pasting it over a selection links it. */
 export function pastedUrl(text: string): string | null {
   const v = text.trim()
