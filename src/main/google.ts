@@ -4,6 +4,7 @@ import { createServer, type ServerResponse } from 'http'
 import type { AddressInfo } from 'net'
 import { REAUTH_MESSAGE } from '../shared/errors'
 import type { GoogleClientCredentials, GoogleClientInfo } from '../shared/googleClient'
+import { readRedirect } from './oauthRedirect'
 
 // The OAuth client built into this copy of WinMail: set in .env.local for dev builds, by CI for releases (see README).
 const BUNDLED: GoogleClientCredentials = {
@@ -164,16 +165,15 @@ export async function signIn(loginHint?: string): Promise<GoogleSignIn> {
       timer = setTimeout(() => reject(new Error('Google sign-in timed out.')), SIGN_IN_TIMEOUT_MS)
       cancelCurrent = () => reject(new Error('Google sign-in was cancelled.'))
       server.on('request', (req, res) => {
-        const q = new URL(req.url ?? '/', redirectUri).searchParams
-        // Ignore favicon requests and anything that isn't our redirect.
-        if (q.get('state') !== state) return page(res, 404, 'Not found.')
-        const error = q.get('error')
-        const got = q.get('code')
-        if (error || !got) {
+        // Ignore favicon requests, malformed ones and anything that isn't our redirect.
+        const r = readRedirect(req.method, req.url, redirectUri, state)
+        if (r.kind === 'ignore') return page(res, 404, 'Not found.')
+        if (r.error || !r.code) {
           page(res, 200, 'Sign-in was cancelled. You can close this tab.')
-          reject(new Error(error === 'access_denied' ? 'Google sign-in was cancelled.' : `Google sign-in failed: ${error}`))
+          reject(new Error(r.error === 'access_denied' ? 'Google sign-in was cancelled.' : `Google sign-in failed: ${r.error}`))
           return
         }
+        const got = r.code
         page(res, 200, 'You are signed in. You can close this tab and go back to WinMail.')
         resolve(got)
       })
