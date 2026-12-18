@@ -2,7 +2,7 @@ import type { Address, MessageDetail, MessageSummary } from '@shared/types'
 import { stripPrefixes } from '@shared/subject'
 import { chipsFromAddresses, type Chip } from './addresses'
 import { QUOTE_STYLE } from './outgoing'
-import { escapeHtml, sanitizeHtml, textToHtml } from './sanitize'
+import { escapeHtml, inertBox, sanitizeHtml, textToHtml } from './sanitize'
 import { cleanedText } from '@shared/trackers'
 import { shieldHtml } from '../trackerShield'
 import type { QuoteSelection } from './selection'
@@ -114,7 +114,7 @@ function lastMeaningful(root: Element): Element | null {
  * back behind "···". A quote with text written below it stays in the body.
  */
 export function splitDraft(html: string): { body: string; quote: string | null } {
-  const root = document.createElement('div')
+  const root = inertBox()
   root.innerHTML = html
   const wrapper = root.children.length === 1 ? root.querySelector(':scope > div.winmail-body') : null
   if (wrapper) wrapper.replaceWith(...wrapper.childNodes)

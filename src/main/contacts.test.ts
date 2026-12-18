@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'fs'
+import { mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -62,5 +62,17 @@ describe('Contacts.suggest', () => {
     c.hide('home', 'colleague@work.example')
     expect(emails(c.suggest('home'))).toEqual(['friend@example.com', 'me@work.example', 'me@home.example'])
     expect(emails(c.suggest('work'))).toContain('colleague@work.example')
+  })
+})
+
+describe('Contacts.forget', () => {
+  it('deletes a removed account’s contacts from disk and keeps the others', () => {
+    const c = make()
+    c.recordSent('work', 'jamie@example.com')
+    c.recordSent('home', 'alex@example.com')
+    c.forget('work')
+    const saved = readFileSync(join(dir, 'contacts.json'), 'utf8')
+    expect(saved).not.toContain('jamie@example.com')
+    expect(saved).toContain('alex@example.com')
   })
 })

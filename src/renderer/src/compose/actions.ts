@@ -581,7 +581,8 @@ export function leaveInline(id: string): void {
 
 /** A session from a saved message: a draft reopened from Drafts, a failed send, an undone one. */
 function fromInput(input: SendInput, patch: Partial<ComposeSession>): ComposeSession {
-  const html = input.html ? sanitizeHtml(input.html) : null
+  // The quoted mail's remote images stay parked, as they were while the draft was written.
+  const html = input.html ? sanitizeHtml(input.html, { blockRemote: env.settings.loadRemoteContent ? false : 'quoted' }) : null
   const split = html ? splitDraft(html) : { body: input.text, quote: null }
   const accountId = env.accounts.some((a) => a.id === input.accountId) ? input.accountId : env.defaultAccountId()
   const to = parseList(input.to)

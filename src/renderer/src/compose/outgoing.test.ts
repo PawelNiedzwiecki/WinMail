@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MAIL_FONT_SIZE, QUOTE_STYLE, htmlToPlain, isIndent, toOutgoing } from './outgoing'
 
 const parse = (html: string) => {
@@ -39,6 +39,20 @@ describe('toOutgoing HTML', () => {
   it('puts parked remote images back and removes scripts', () => {
     const body = sent('<img data-winmail-src="https://x.com/a.png"><script>alert(1)</script>')
     expect(body.innerHTML).toBe('<img src="https://x.com/a.png">')
+  })
+
+  it('never gives an image its remote address in the app’s own document, where it would load', () => {
+    const live: string[] = []
+    const set = vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (this: Element, name, value) {
+      if (name === 'src' && this.ownerDocument === document) live.push(value)
+      const attr = this.ownerDocument.createAttribute(name)
+      attr.value = value
+      this.setAttributeNode(attr)
+    })
+    const { html } = toOutgoing('<div>Hi</div>', '<blockquote><img data-winmail-src="https://x.com/pixel.gif"></blockquote>')
+    set.mockRestore()
+    expect(html).toContain('src="https://x.com/pixel.gif"')
+    expect(live).toEqual([])
   })
 })
 

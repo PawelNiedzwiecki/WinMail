@@ -87,7 +87,8 @@ function imapClient(c: Creds): ImapFlow {
     doSTARTTLS: c.imap.security === 'starttls' ? true : c.imap.security === 'none' ? false : undefined,
     auth: c.accessToken ? { user: c.username, accessToken: c.accessToken } : { user: c.username, pass: c.password },
     logger: false,
-    clientInfo: { name: 'WinMail', version: '0.1.0' },
+    // `os: false`: mail servers are not told which Windows build this is.
+    clientInfo: { name: 'WinMail', version: '0.1.0', os: false },
     // Restarting IDLE now and then writes to the socket, so a connection that died quietly (the app can run for days
     // in the tray) is noticed and reopened instead of waiting silently.
     maxIdleTime: MAX_IDLE_MS
