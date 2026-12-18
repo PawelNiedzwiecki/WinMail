@@ -828,6 +828,11 @@ export class MailCache {
     this.guard(undefined, true, () => {
       this.run('DELETE FROM folders WHERE account_id = ?', a)
       this.run('DELETE FROM drafts WHERE account_id = ?', a)
+      if (this.memory) return
+      // Deleting only marks the space as free, so the account's mail could still be read out of the file. VACUUM
+      // writes the file again without it, and the checkpoint empties the log.
+      this.db.exec('VACUUM')
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
     })
   }
 

@@ -26,15 +26,61 @@ const ANSWERS: InviteAnswer[] = ['ACCEPTED', 'TENTATIVE', 'DECLINED']
 
 const mailto = (v: unknown) => (typeof v === 'string' ? v.replace(/^mailto:/i, '').trim() : '')
 
+/** Time zone definitions may have this many parts, and this many that repeat; real ones have far fewer. */
+const MAX_ZONE_PARTS = 500
+const MAX_ZONE_RULES = 20
+/** Events outside these years, or longer than this, are not real invitations. */
+const MIN_YEAR = 1900
+const MAX_YEAR = 2200
+const MAX_DURATION_S = 10 * 366 * 86_400
+
+/**
+ * ical.js works out every clock change a time zone rule describes, and the rule is the sender's text: one that repeats
+ * every second runs WinMail out of memory. Real zones change on a day or two of one month a year, so only that passes.
+ */
+function zoneRuleIsSafe(rule: unknown): boolean {
+  if (!(rule instanceof ICAL.Recur) || rule.freq !== 'YEARLY') return false
+  const parts = rule.parts as Record<string, (string | number)[] | undefined>
+  if (Object.keys(parts).some((k) => !['BYMONTH', 'BYMONTHDAY', 'BYDAY'].includes(k))) return false
+  const days = parts.BYMONTHDAY ?? []
+  return (
+    (parts.BYMONTH ?? []).length <= 1 &&
+    (parts.BYDAY ?? []).length <= 1 &&
+    days.length <= 7 &&
+    // A day no month has (30 February) is searched for year after year.
+    (!days.length || days.some((d) => Math.abs(Number(d)) <= 28))
+  )
+}
+
+function zonesAreSafe(zones: ICAL.Component[]): boolean {
+  const parts = zones.flatMap((z) => z.getAllSubcomponents())
+  const rules = parts.flatMap((p) => p.getAllProperties('rrule'))
+  return parts.length <= MAX_ZONE_PARTS && rules.length <= MAX_ZONE_RULES && rules.every((r) => zoneRuleIsSafe(r.getFirstValue()))
+}
+
+/** Whether the event's dates can be worked out quickly: ical.js counts a long duration month by month. */
+function datesAreSafe(event: ICAL.Component): boolean {
+  const duration = event.getFirstPropertyValue('duration')
+  if (duration instanceof ICAL.Duration && !(Math.abs(duration.toSeconds()) <= MAX_DURATION_S)) return false
+  return ['dtstart', 'dtend'].every((name) => {
+    const t = event.getFirstPropertyValue(name)
+    return !(t instanceof ICAL.Time) || (t.year >= MIN_YEAR && t.year <= MAX_YEAR)
+  })
+}
+
 function parse(text: string): { cal: ICAL.Component; ev: ICAL.Event } | null {
   try {
     const cal = new ICAL.Component(ICAL.parse(text))
+    const zones = cal.getAllSubcomponents('vtimezone')
+    if (!zonesAreSafe(zones)) return null
+    // Zones are kept app-wide by name: start afresh, or one sender's "Europe/London" would move the next one's events.
+    ICAL.TimezoneService.reset()
     // Outlook names zones its own way ("GMT Standard Time") and defines them in the file.
-    for (const tz of cal.getAllSubcomponents('vtimezone')) ICAL.TimezoneService.register(tz)
+    for (const tz of zones) ICAL.TimezoneService.register(tz)
     // Several VEVENTs mean a series plus changed occurrences; the one without RECURRENCE-ID is the series.
     const events = cal.getAllSubcomponents('vevent')
     const main = events.find((e) => !e.hasProperty('recurrence-id')) ?? events[0]
-    return main ? { cal, ev: new ICAL.Event(main) } : null
+    return main && datesAreSafe(main) ? { cal, ev: new ICAL.Event(main) } : null
   } catch {
     return null
   }
