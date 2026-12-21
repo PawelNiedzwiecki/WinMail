@@ -43,7 +43,20 @@ export function listKey(m: Pick<ListMessage, 'listId' | 'from'>): string {
   return m.listId ? `list:${m.listId}` : `from:${m.from.email.trim().toLowerCase()}`
 }
 
-/** Where to send an unsubscribe email, from a mailto: link. Null when it has no address. */
+/** Longest subject or body an unsubscribe email takes from the link. Room for a list's token, not for a letter. */
+const MAX_MAILTO_TEXT = 200
+
+/** A sender's text as one short visible line: no line breaks, control or bidi characters. */
+const oneLine = (s: string | null) =>
+  (s ?? '')
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ')
+    .trim()
+    .slice(0, MAX_MAILTO_TEXT)
+
+/**
+ * Where to send an unsubscribe email, from a mailto: link. The sender wrote the link and the mail goes out from the
+ * user's account, so only one plain address is accepted and the text is cut to one line. Null otherwise.
+ */
 export function parseMailto(link: string): { to: string; subject: string; body: string } | null {
   if (!/^mailto:/i.test(link)) return null
   const rest = link.slice(7)
@@ -56,9 +69,9 @@ export function parseMailto(link: string): { to: string; subject: string; body: 
     }
   }
   const to = decode(q < 0 ? rest : rest.slice(0, q)).trim()
-  if (!/^[^\s@,]+@[^\s@,]+$/.test(to)) return null
+  if (!/^[^\s\p{Cc}\p{Cf}@,;:<>()[\]"\\]+@[^\s\p{Cc}\p{Cf}@,;:<>()[\]"\\]+$/u.test(to)) return null
   const params = new URLSearchParams(q < 0 ? '' : rest.slice(q + 1))
-  return { to, subject: params.get('subject')?.trim() || 'unsubscribe', body: params.get('body')?.trim() || 'unsubscribe' }
+  return { to, subject: oneLine(params.get('subject')) || 'unsubscribe', body: oneLine(params.get('body')) || 'unsubscribe' }
 }
 
 /** Remembered unsubscribes: list key -> ISO time. */

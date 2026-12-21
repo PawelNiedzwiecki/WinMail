@@ -1,7 +1,7 @@
 import { Check, ExternalLink, MailMinus, RotateCw, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { Account, AuditResult, MailingList, UnsubscribeResult, UnsubscribeWay } from '@shared/types'
-import { auditSummary } from '@shared/unsubscribe'
+import { auditSummary, parseMailto } from '@shared/unsubscribe'
 import { api } from '../api'
 import { toast } from '../toasts'
 import { Dialog } from './Dialog'
@@ -191,6 +191,8 @@ export function AuditDialog(p: Props) {
           const canPick = pickable(l)
           const left = !!l.unsubscribedAt && !l.stillSending
           const share = l.total ? l.opened / l.total : 0
+          // The sender wrote this email and it goes out as the user, so all of it is shown before they pick the list.
+          const mail = l.way === 'email' && !left && l.unsubscribe?.mailto ? parseMailto(l.unsubscribe.mailto) : null
           return (
             <div key={l.key} role="listitem" className={`au-row${left ? ' is-left' : ''}${picked.has(l.key) ? ' is-picked' : ''}`}>
               <input
@@ -244,6 +246,11 @@ export function AuditDialog(p: Props) {
                   <span className="au-muted">No way out offered</span>
                 )}
               </div>
+              {mail && (
+                <div className="au-sends">
+                  Sends to {mail.to} · subject “{mail.subject}” · message “{mail.body}”
+                </div>
+              )}
               {done && !done.ok && done.error && done.way !== 'web' && <div className="au-row-error">{done.error}</div>}
               {done?.ok && done.error && <div className="au-row-error">{done.error}</div>}
             </div>
