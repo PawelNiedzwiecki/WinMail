@@ -54,6 +54,16 @@ describe('reading the headers', () => {
     expect(parseMailto('mailto:a@b.example,c@d.example')).toBeNull()
     expect(parseMailto('https://x.example')).toBeNull()
   })
+
+  it('keeps what a sender can put in an email sent as you to one short, plain line', () => {
+    const m = parseMailto(`mailto:a@b.example?subject=Hi%0D%0ABcc:%20x@y.example&body=one%0Atwo%E2%80%AE${'x'.repeat(500)}`)!
+    expect(m.subject).toBe('Hi Bcc: x@y.example')
+    expect(m.body.startsWith('one two x')).toBe(true)
+    expect(m.body).toHaveLength(200)
+    expect(parseMailto('mailto:%3Cboss@work.example%3E')).toBeNull()
+    expect(parseMailto('mailto:a@b.example%3Bc@d.example')).toBeNull()
+    expect(parseMailto('mailto:a%22@b.example')).toBeNull()
+  })
 })
 
 describe('rankLists', () => {

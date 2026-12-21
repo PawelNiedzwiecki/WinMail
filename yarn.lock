@@ -875,6 +875,15 @@
     libmime "5.6.5"
     libqp "3.0.2"
 
+"@zone-eu/mailsplit@5.4.32":
+  version "5.4.32"
+  resolved "https://registry.yarnpkg.com/@zone-eu/mailsplit/-/mailsplit-5.4.32.tgz#963b2ac302cb083e37a4af03949c07537882f45a"
+  integrity sha512-rgc7rw0RKULHxjPA5Y6wObazknb9vWAPmx2+wkF5WiDcQ8NIQHLcLyJ0lNYL4NeSiAc8LRngrJougu4T5BneFg==
+  dependencies:
+    libbase64 "1.4.1"
+    libmime "5.6.5"
+    libqp "3.0.2"
+
 abbrev@^4.0.0:
   version "4.0.0"
   resolved "https://registry.yarnpkg.com/abbrev/-/abbrev-4.0.0.tgz#ec933f0e27b6cd60e89b5c6b2a304af42209bb05"
@@ -2185,10 +2194,10 @@ lightningcss@^1.33.0:
     lightningcss-win32-arm64-msvc "1.33.0"
     lightningcss-win32-x64-msvc "1.33.0"
 
-linkify-it@6.1.0:
-  version "6.1.0"
-  resolved "https://registry.yarnpkg.com/linkify-it/-/linkify-it-6.1.0.tgz#cd750d70fe9295eb7169e632ee67a4ff43e7f62d"
-  integrity sha512-wJ/TwpSDTLepCrQoYWYIExIKg5Zchex2Nn5yk2mFnB+6PtdkHtyLx742md9csRjjOnGkKIS/RrbY7l8D6gT9Vw==
+linkify-it@6.1.2:
+  version "6.1.2"
+  resolved "https://registry.yarnpkg.com/linkify-it/-/linkify-it-6.1.2.tgz#0dbd81d48966bec3be1b8272ba6ef7cb1cf775ce"
+  integrity sha512-cSnsAHdN6l53Dnq8OWZhivjOtShE/c39QDt891RYmA8KLN9Wt8szHE63V8Z7b2tTADnFnp5/i/Y07DHRzEUnTQ==
   dependencies:
     uc.micro "^3.0.0"
 
@@ -2233,18 +2242,18 @@ magic-string@^1.4.2, magic-string@^1.4.5:
   dependencies:
     "@jridgewell/sourcemap-codec" "^1.6.0"
 
-mailparser@^3.15.4:
-  version "3.15.4"
-  resolved "https://registry.yarnpkg.com/mailparser/-/mailparser-3.15.4.tgz#30ad88919e1f508df971541da1ad8ceff12c8441"
-  integrity sha512-Nw1DNeA/jOrfezW5l2trZP4T1p8uCdZdA1wyD2magUIAyyKYp4ZkX/YSQ1g1rCq6oVBpmtNYK8ew5smRBj4+yg==
+mailparser@^3.15.7:
+  version "3.15.7"
+  resolved "https://registry.yarnpkg.com/mailparser/-/mailparser-3.15.7.tgz#868e787c1cc247c4cc1dc3a131ea4a806a7eecde"
+  integrity sha512-qWU/h9NAMTICSW5RICE+tRNUrCwJOW8PzdJiGJcK8otaP8KEQGxZN4ZNcAjZChyO2ZdZY4wWJBaHgFUxJmXW3g==
   dependencies:
-    "@zone-eu/mailsplit" "5.4.31"
+    "@zone-eu/mailsplit" "5.4.32"
     he "1.2.0"
     html-to-text "10.0.1"
     htmlparser2 "10.1.0"
     libmime "5.6.5"
-    linkify-it "6.1.0"
-    nodemailer "10.6.6"
+    linkify-it "6.1.2"
+    nodemailer "10.6.10"
     punycode.js "2.3.1"
     tlds "1.261.0"
 
@@ -2374,10 +2383,10 @@ node-releases@^2.0.59:
   resolved "https://registry.yarnpkg.com/node-releases/-/node-releases-2.0.59.tgz#172a7e253e3cca1ae00e8015a82b54e7fcc68fd3"
   integrity sha512-5qr2okC4ItAI0hG5SaV0HoYMpnM/Y6+Oqr7AmPYy/2uEoGvS+GbSKLeRxSS1uAdu59yz0ouzcuXievSgg///WA==
 
-nodemailer@10.6.6, nodemailer@^10.6.6:
-  version "10.6.6"
-  resolved "https://registry.yarnpkg.com/nodemailer/-/nodemailer-10.6.6.tgz#722ea77c6903033ee3ae9e87a9567408dd9e5791"
-  integrity sha512-ExGtgSByaI7csV6iLLlyFGMRo8c9xvVR+p8zvnguI4/ndjIHpAiSlA3mK7G6GGzl6IkCUvdt2ibUnf4SBDOHoA==
+nodemailer@10.6.10, nodemailer@^10.6.10:
+  version "10.6.10"
+  resolved "https://registry.yarnpkg.com/nodemailer/-/nodemailer-10.6.10.tgz#a7ae248f6edcedd624b59687a741cd8059f8fa59"
+  integrity sha512-/KBL4vgOhNpd+PHMs/OgZlRE/wcuMi1yQGqL4vewNNqmDxmnHF4QIx7fTdNEOsTpF/HWQPFVvuekno2YQNfA2Q==
 
 nopt@^9.0.0:
   version "9.0.0"
