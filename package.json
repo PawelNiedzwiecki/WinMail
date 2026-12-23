@@ -61,6 +61,7 @@
   },
   "resolutions": {
     "tar": "^8.0.2",
-    "minimatch": "^11.0.8"
+    "minimatch": "^11.0.8",
+    "domutils": "^4.1.0"
   }
 }
